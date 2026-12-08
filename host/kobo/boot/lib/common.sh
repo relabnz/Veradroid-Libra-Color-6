@@ -11,13 +11,12 @@ X=$W/kfb
 FZ=$W/freezer/vd
 LOG=$VD/logs/veradroid.log
 FB=/sys/class/graphics/fb0
-# Kobo books folder, shared into Android as /sdcard/KindleLibrary ("Kobo library" in the launcher).
+# Kobo books folder, shared into Android as /sdcard/KoboLibrary ("Kobo library" in the launcher).
+# (Kindle builds use KindleLibrary / KindleFonts; the launcher picks whichever the host created.)
 DOCS_DIR=/mnt/onboard/books
-KLIB_MP=/kindle_library
-# KOReader's WeRead downloads, shared read-only as /sdcard/KOReader WeRead.
-WR_DIR=/mnt/onboard/.adds/koreader/weread/cache
-WR_MP=/koreader_weread
-WR_LINK="KOReader WeRead"
+KLIB_MP=/kobo_library
+KLIB_NAME=KoboLibrary
+KFONTS_NAME=KoboFonts
 
 [ -f "$VD/boot/lib/kobo.sh" ] && . "$VD/boot/lib/kobo.sh"
 
@@ -242,7 +241,13 @@ mounts_under_ns() {
     return 1
 }
 
-klib_link() { share_link "$1" KindleLibrary "$KLIB_MP"; }
+klib_link() {
+    share_link "$1" "$KLIB_NAME" "$KLIB_MP" || return 1
+    # Before 1.2.1 the Kobo folders kept their Kindle names: drop the old link / empty mount point
+    [ -L "$1/media/0/KindleLibrary" ] && rm -f "$1/media/0/KindleLibrary"
+    [ -d "$1/media/0/KindleFonts" ] && ! mounts_under "$1/media/0/KindleFonts" 1 && rmdir "$1/media/0/KindleFonts" 2>/dev/null
+    return 0
+}
 
 # share_link <data dir> <name> <mount point>: make /data/media/0/<name> a symlink to a mount point outside /data/media/0.
 share_link() {
@@ -258,25 +263,6 @@ share_link() {
         mv "$kl" "$kl.stray-$(date +%Y%m%d-%H%M%S)" || return 1
     fi
     ln -s "$3" "$kl"
-}
-
-# ro_bind <mount point>: make an existing bind mount read-only without touching the source file system.
-# BusyBox mount drops MS_BIND on remount (that would make all of /mnt/onboard read-only), so the
-# mount(2) call is made directly through KOReader's LuaJIT. Fails (returns 1) unless the result is verified.
-ro_bind() {
-    lj=/mnt/onboard/.adds/koreader/luajit
-    [ -x "$lj" ] || return 1
-    RB_T=$1 "$lj" -e '
-local ffi = require("ffi")
-ffi.cdef[[int mount(const char *, const char *, const char *, unsigned long, const void *);]]
--- MS_RDONLY | MS_REMOUNT | MS_BIND
-os.exit(ffi.C.mount("none", os.getenv("RB_T"), nil, 1 + 32 + 4096, nil) == 0 and 0 or 1)' 2>/dev/null || return 1
-    # /mnt/onboard itself must still be writable
-    if awk '$2 == "/mnt/onboard" { o = $4 } END { exit !(o ~ /^ro(,|$)/) }' /proc/mounts; then
-        mount -o remount,rw /mnt/onboard 2>/dev/null || true
-        return 1
-    fi
-    awk -v t="$1" '$2 == t { o = $4 } END { exit !(o ~ /^ro(,|$)/) }' /proc/mounts
 }
 
 docs_list() {

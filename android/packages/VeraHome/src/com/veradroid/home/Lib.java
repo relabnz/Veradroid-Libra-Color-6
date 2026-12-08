@@ -170,7 +170,6 @@ final class Lib {
                                     new File(Transfer.KINDLE), new File(Transfer.KINDLE + "/Downloads") };
                     List<File[]> lists = new ArrayList<File[]>();
                     for (File dir : dirs) lists.add(dir.listFiles());
-                    lists.add(wereadBooks());
                     lists.add(history(app));   // books opened from other folders in "Files" also count as library books (otherwise "Recently read" would never show them)
                     for (File[] fs : lists) {
                         if (fs == null) continue;
@@ -235,28 +234,6 @@ final class Lib {
                 if (isBook(f.getName()) && f.isFile()) out.add(f);
             }
         } catch (Throwable t) { android.util.Log.w("VeraHome", "lib history: " + t); }
-        return out.toArray(new File[0]);
-    }
-
-    /** KOReader's WeRead downloads: one folder per book. Use the whole-book file ("… - full.epub") when there is one,
-     * otherwise a book saved as one or two files; books downloaded chapter by chapter stay reachable in "Files" only. */
-    private static File[] wereadBooks() {
-        List<File> out = new ArrayList<File>();
-        File[] ds = new File(Transfer.WEREAD).listFiles();
-        if (ds == null) return null;
-        for (File d : ds) {
-            File[] fs = d.isDirectory() ? d.listFiles() : null;
-            if (fs == null) continue;
-            List<File> books = new ArrayList<File>();
-            File full = null;
-            for (File f : fs) {
-                if (!isBook(f.getName())) continue;
-                books.add(f);
-                if (f.getName().endsWith(" - full.epub")) full = f;
-            }
-            if (full != null) out.add(full);
-            else if (books.size() <= 2) out.addAll(books);
-        }
         return out.toArray(new File[0]);
     }
 

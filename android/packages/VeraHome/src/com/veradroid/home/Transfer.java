@@ -52,12 +52,18 @@ final class Transfer {
     /** Tried in turn when 8080 is taken by another program (on older models sharing the Kobo's network, Kobo's own programs are on the same network). */
     static final int[] PORTS = { PORT, 8081, 8090 };
     static final String BOOKS = "/data/media/0/Books";
-    static final String KINDLE = "/data/media/0/KindleLibrary";
-    /** KOReader's WeRead downloads on the Kobo, shared read-only by the host (one folder per book). */
-    static final String WEREAD = "/data/media/0/KOReader WeRead";
+    /** Shared-folder names: Kobo hosts (1.2.1+) create KoboLibrary / KoboFonts, Kindle hosts KindleLibrary / KindleFonts.
+     *  The host sets them up before Android starts, so checking once per process is enough. */
+    static final boolean KOBO_NAMES = new File("/data/media/0/KoboLibrary").exists() || new File("/data/media/0/KoboFonts").isDirectory();
+    static final String LIB_NAME = KOBO_NAMES ? "KoboLibrary" : "KindleLibrary";
+    static final String FONTS_NAME = KOBO_NAMES ? "KoboFonts" : "KindleFonts";
+    static final String KINDLE = "/data/media/0/" + LIB_NAME;
 
-    /** On the Kobo partition (listed in the background, can be slow). */
-    static boolean onKobo(String p) { return p.startsWith(KINDLE) || p.startsWith(WEREAD); }
+    /** Folders the host shares into storage: can't be renamed, moved or deleted from the Transfer page. */
+    static boolean sharedRoot(String n) {
+        return n.equals(LIB_NAME) || n.equals(FONTS_NAME) || n.equals("Fonts")
+            || n.equals("KindleLibrary") || n.equals("KindleFonts") || n.equals("KoboLibrary") || n.equals("KoboFonts");
+    }
     static final String TMP = "/data/media/0/.upload";   // staging for apk / downloads (/data/local/tmp is not writable for the system uid)
 
     /** Our own staging folder: always writable for us, whatever happened to the shared storage. The host installs as root and can read it. */

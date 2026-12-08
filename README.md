@@ -26,6 +26,7 @@ This repository, [relabnz/Veradroid-Libra-Color-6](https://github.com/relabnz/Ve
   - Reduced diagnostic logging (`DIAG_*` intervals in `models/libracolour.conf`).
 - **English-default bilingual UI** — the launcher, settings and Kobo-side messages (splash, progress, NickelMenu/KOReader output) are in English by default, with Chinese as the second language. Switch in **Settings → Language / 语言**; VeraHome restarts to apply it.
 - **Shakespeare's sonnets** — in English mode the boot screen and the home "Daily poem" card show Shakespeare's sonnets (Chinese mode keeps the classical Chinese poems).
+- **Kobo books in Android** — your Kobo `books/` folder appears in Android as `KoboLibrary` ("Kobo library" in the launcher) and the Kobo's built-in fonts as `KoboFonts`.
 - **Safe self-updating upgrades** — the offline updater runs from a private copy, and upgrade packages ship it as `localupdate.sh.new`, so an older installed updater never overwrites itself mid-run.
 
 ## Credits

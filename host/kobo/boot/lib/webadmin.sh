@@ -121,7 +121,7 @@ wa_du() {
         m=0
         for d in "$SYS"/data/media/0/* "$SYS"/data/media/0/.[!.]*; do
             [ -e "$d" ] || continue
-            case "${d##*/}" in KindleLibrary|KindleFonts|Fonts) continue ;; esac
+            case "${d##*/}" in KoboLibrary|KoboFonts|KindleLibrary|KindleFonts|Fonts) continue ;; esac
             m=$((m + $(wa_dusum "$d")))
         done
         echo "du.media=$m"
