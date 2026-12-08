@@ -139,7 +139,7 @@ Libra Colour 的硬體差異、改造重點與已知限制請見：[`docs/kobo-l
 - **電源鍵**：短按進入休眠（深度待機），再按一次喚醒。
 - **下拉面板**：從螢幕頂部邊緣向下拉出，預設包含 Wi-Fi、Transfer（传输）、清除殘影、清除背景 App 與設定。
 - **介面語言**：在 **Display & refresh → Language / 语言**（或 **Me → Settings** 最上面一列）切換英文與中文。
-- **藍牙翻頁器 / 三星手錶**：先在 Kobo 設定裡開啟藍牙，再進入 Android，**Me → Settings → Network & storage → Bluetooth page turner → Scan**，點選裝置即可（手錶上先開啟 PPT Controller 並點「連線」）。下一頁 / 上一頁預設送出音量鍵，微信讀書需開啟「音量鍵翻頁」。
+- **藍牙翻頁器 / 三星手錶**：先在 Kobo 設定裡開啟藍牙，再進入 Android，**Me → Settings → Network & storage → Bluetooth page turner → Scan**，點選裝置即可（手錶上先開啟 PPT Controller 並點「連線」；找不到手錶就點 **Make Kobo visible**，再從手錶上連線）。手錶的投影片箭頭和錶圈用來翻頁，Esc / F5 會被忽略，不會把書關掉。長按裝置可選 **Use as** 翻頁器 / 鍵盤。下一頁 / 上一頁預設送出音量鍵，微信讀書需開啟「音量鍵翻頁」。
 - **閱讀字型**：**Display & refresh → System font** 可選霞鶩文楷與思源宋體 Medium（Noto Serif SC），後者適合電子紙閱讀。
 
 ---

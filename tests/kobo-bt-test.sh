@@ -32,26 +32,33 @@ devices)
     echo "Device AA:BB:CC:DD:EE:02 8BitDo Micro gamepad"
     echo "Device 4C:11:22:33:44:55 4C-11-22-33-44-55"
     echo "Device AA:BB:CC:DD:EE:03 Kobo Remote"
-    [ -f "${FAKE_DIR:-/nonexistent}/paired04" ] && echo "Device AA:BB:CC:DD:EE:04 Galaxy Watch5 (C3D4)"
+    for n in 04 06 07; do [ -f "${FAKE_DIR:-/nonexistent}/paired$n" ] && echo "Device AA:BB:CC:DD:EE:$n Galaxy Watch $n"; done
     exit 0 ;;
 paired-devices)
     [ "${FAKE_BV:-5.65}" = 5.65 ] || { echo "Invalid command"; exit 0; }
     echo "Device AA:BB:CC:DD:EE:01 Galaxy Watch6 (A1B2)"
     echo "Device AA:BB:CC:DD:EE:03 Kobo Remote"
-    [ -f "${FAKE_DIR:-/nonexistent}/paired04" ] && echo "Device AA:BB:CC:DD:EE:04 Galaxy Watch5 (C3D4)"
+    for n in 04 06 07; do [ -f "${FAKE_DIR:-/nonexistent}/paired$n" ] && echo "Device AA:BB:CC:DD:EE:$n Galaxy Watch $n"; done
     exit 0 ;;
 info)
     case "$2" in
         AA:BB:CC:DD:EE:01|aa:bb:cc:dd:ee:01) printf '\tPaired: yes\r\n\tConnected: yes\r\n' ;;
-        AA:BB:CC:DD:EE:04) [ -f "${FAKE_DIR:-/nonexistent}/paired04" ] && printf '\tPaired: yes\n\tConnected: yes\n' || printf '\tPaired: no\n\tConnected: no\n' ;;
+        AA:BB:CC:DD:EE:0[467]) [ -f "${FAKE_DIR:-/nonexistent}/paired${2##*:}" ] && printf '\tPaired: yes\n\tConnected: yes\n' || printf '\tPaired: no\n\tConnected: no\n' ;;
+        AA:BB:CC:DD:EE:05) printf '\tPaired: no\n\tConnected: no\n' ;;
         *) printf '\tPaired: yes\n\tConnected: no\n' ;;
     esac ;;
 "")
-    # interactive session fed through a FIFO: log every command; "pair" of device 04 succeeds
+    # interactive session fed through a FIFO: log every command.
+    #  pair 04: succeeds at once; pair 06: the device asks to confirm a passkey and pairs only after "yes";
+    #  discoverable on: device 07 pairs from its own side a second later; any other pair fails.
+    D=${FAKE_DIR:-/nonexistent}; want=
     while read -r line; do
-        echo "$line" >> "${FAKE_DIR:-/nonexistent}/session.log"
+        echo "$line" >> "$D/session.log"
         case "$line" in
-            "pair AA:BB:CC:DD:EE:04") touch "${FAKE_DIR:-/nonexistent}/paired04"; echo "Pairing successful" ;;
+            "pair AA:BB:CC:DD:EE:04") touch "$D/paired04"; echo "Pairing successful" ;;
+            "pair AA:BB:CC:DD:EE:06") printf '[agent] Confirm passkey 123456 (yes/no): '; want=06 ;;
+            yes) [ "$want" = 06 ] && { touch "$D/paired06"; echo; echo "Pairing successful"; }; want= ;;
+            "discoverable on") ( sleep 1; touch "$D/paired07" ) & ;;
             "pair "*) echo "Failed to pair: org.bluez.Error.AuthenticationFailed" ;;
             quit) exit 0 ;;
         esac
@@ -67,6 +74,7 @@ run() {  # run <shell snippet> with bt.sh loaded and the fake BlueZ in place
       alive() { [ -f "$1" ] && kill -0 "$(cat "$1")" 2>/dev/null; }
       pidof() { case "$1" in bluetoothd) echo 123 ;; btservice) [ -n "${FAKE_BTSERVICE:-}" ] && echo 456 || return 1 ;; *) return 1 ;; esac; }
       status_write() { :; }
+      command -v usleep >/dev/null 2>&1 || usleep() { sleep "$(awk -v u="$1" 'BEGIN { printf "%.2f", u / 1000000 }')"; }
       VD_BT_FORCE=1
       . "$TOP/host/kobo/boot/lib/bt.sh"
       BTCTL=$T/bin/bluetoothctl
@@ -82,9 +90,9 @@ run bt_list_write
 L=$T/x/ctl/bt.list
 TAB=$(printf '\t')
 check "list has 3 devices"            '[ "$(wc -l < "$L" | tr -d " ")" = 3 ]'
-check "watch paired + connected"      'grep -qx "Galaxy Watch6 (A1B2)${TAB}AA:BB:CC:DD:EE:01${TAB}1${TAB}1" "$L"'
-check "remote paired, not connected"  'grep -qx "Kobo Remote${TAB}AA:BB:CC:DD:EE:03${TAB}1${TAB}0" "$L"'
-check "nearby device listed last"     '[ "$(tail -n 1 "$L")" = "8BitDo Micro gamepad${TAB}AA:BB:CC:DD:EE:02${TAB}0${TAB}0" ]'
+check "watch paired + connected"      'grep -qx "Galaxy Watch6 (A1B2)${TAB}AA:BB:CC:DD:EE:01${TAB}1${TAB}1${TAB}auto${TAB}" "$L"'
+check "remote paired, not connected"  'grep -qx "Kobo Remote${TAB}AA:BB:CC:DD:EE:03${TAB}1${TAB}0${TAB}auto${TAB}" "$L"'
+check "nearby device listed last"     '[ "$(tail -n 1 "$L")" = "8BitDo Micro gamepad${TAB}AA:BB:CC:DD:EE:02${TAB}0${TAB}0${TAB}auto${TAB}" ]'
 check "unnamed beacon dropped"        '! grep -q 4C-11 "$L"'
 check "no control characters"         '! grep -q "$(printf "\033")" "$L" && ! grep -q "$(printf "\r")" "$L"'
 check "bt_is connected"               'run "bt_is AA:BB:CC:DD:EE:01 connected"'
@@ -125,6 +133,30 @@ check "session FIFO cleaned up"       '[ ! -e "$T/w/bt.in" ]'
 : > "$T/session.log"
 run 'bt_bond AA:BB:CC:DD:EE:05'
 check "refused pairing -> failed"     'grep -qx error=failed "$T/x/ctl/bt.result" && ! grep -q "^trust" "$T/session.log"'
+check "bond makes the adapter pairable" 'grep -qx "pairable on" "$T/session.log" && grep -qx "agent NoInputNoOutput" "$T/session.log"'
+: > "$T/session.log"
+run 'bt_bond AA:BB:CC:DD:EE:06'
+check "passkey prompt answered yes"   'grep -qx yes "$T/session.log" && grep -qx "trust AA:BB:CC:DD:EE:06" "$T/session.log" && grep -qx ok=1 "$T/x/ctl/bt.result"'
+
+# 8b. "Make Kobo visible": discoverable + pairable with our agent; a device that pairs from its side is trusted
+: > "$T/session.log"
+run 'bt_visible'
+check "visible: discoverable on/off"  'grep -qx "discoverable on" "$T/session.log" && grep -qx "discoverable off" "$T/session.log" && grep -qx "pairable on" "$T/session.log"'
+check "visible: new device trusted"   'grep -qx "trust AA:BB:CC:DD:EE:07" "$T/session.log" && grep -qx op=visible "$T/x/ctl/bt.result" && grep -qx count=1 "$T/x/ctl/bt.result"'
+
+# 8c. "Use as" per device and the exit choice
+run 'bt_cmd "mode AA:BB:CC:DD:EE:01 kbd"'
+check "use as keyboard saved"         'grep -qx "BT_KBD_MACS=AA:BB:CC:DD:EE:01" "$T/sys/settings.conf" && grep -qx "BT_PT_MACS=" "$T/sys/settings.conf"'
+run '. "$T/sys/settings.conf"; bt_cmd "mode AA:BB:CC:DD:EE:01 pt"; bt_cmd "mode AA:BB:CC:DD:EE:03 pt"'
+check "use as page turner moves it"   'grep -qx "BT_KBD_MACS=" "$T/sys/settings.conf" && grep -qx "BT_PT_MACS=AA:BB:CC:DD:EE:01,AA:BB:CC:DD:EE:03" "$T/sys/settings.conf"'
+run '. "$T/sys/settings.conf"; bt_list_write'
+check "list shows use column"         'grep -q "^Kobo Remote${TAB}AA:BB:CC:DD:EE:03${TAB}1${TAB}0${TAB}pt" "$L"'
+run '. "$T/sys/settings.conf"; bt_cmd "mode AA:BB:CC:DD:EE:01 auto"'
+check "auto removes it"               'grep -qx "BT_PT_MACS=AA:BB:CC:DD:EE:03" "$T/sys/settings.conf"'
+run 'bt_cmd "mode AA:BB:CC:DD:EE:01 evil"; bt_cmd "mode aa:bb kbd"'
+check "bad mode / address ignored"    '! grep -q evil "$T/sys/settings.conf" && ! grep -qi "aa:bb,\|=aa:bb$" "$T/sys/settings.conf"'
+run 'bt_cmd "exitreboot 0"'
+check "exit choice saved"             'grep -qx BT_EXIT_REBOOT=0 "$T/sys/settings.conf" && run ". \"$T/sys/settings.conf\"; bt_status_lines" | grep -qx btexitreboot=0'
 
 # 9. the hooks are wired in
 check "input.sh sources bt.sh"        'grep -q "boot/lib/bt.sh" "$TOP/host/kobo/boot/lib/input.sh"'

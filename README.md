@@ -137,7 +137,7 @@ Download from this repository's **[Releases](https://github.com/relabnz/Veradroi
 - **Power button**: short press to sleep (deep standby), press again to wake.
 - **Pull-down panel**: pull down from the top edge of the screen; by default it has Wi-Fi, Transfer, Clear ghosting, Clear background apps and Settings.
 - **Language**: **Display & refresh → Language / 语言** (or the top row of **Me → Settings**) switches between English and 中文.
-- **Bluetooth page turner / Samsung watch**: turn Bluetooth on in Kobo's settings, start Android, then **Me → Settings → Network & storage → Bluetooth page turner → Scan** and tap the device (on the watch, open PPT Controller and tap Connect first). Next / previous are sent as volume keys by default; WeRead needs "turn pages with volume keys" on.
+- **Bluetooth page turner / Samsung watch**: turn Bluetooth on in Kobo's settings, start Android, then **Me → Settings → Network & storage → Bluetooth page turner → Scan** and tap the device (on the watch, open PPT Controller and tap Connect first; if the watch doesn't show up, tap **Make Kobo visible** and connect from the watch). The watch's slideshow arrows and bezel turn pages; Esc / F5 are ignored so they can't close the book. Long-press a device for **Use as** page turner / keyboard. Next / previous are sent as volume keys by default; WeRead needs "turn pages with volume keys" on.
 - **Reading font**: **Display & refresh → System font** offers LXGW WenKai and Noto Serif SC Medium (思源宋体), a book serif chosen for e-ink.
 
 ---

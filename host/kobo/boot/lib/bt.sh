@@ -7,13 +7,14 @@
 # Nickel loads the MediaTek Bluetooth driver (wmt_cdev_bt_bluez.ko) and powers the adapter; btservice runs while it is on.
 #
 # Two parts, same protocol as the Kindle host so VeraHome's "Bluetooth page turner" page works unchanged:
-#  1. Pairing / connecting: VeraHome sends "bt scan|list|bond|connect|disconnect|unbond|enable|disable" over the command
-#     FIFO; here they become bluetoothctl calls. Results go to $X/ctl/bt.list and $X/ctl/bt.result.
-#     Nickel is not running while Android is, so nothing answers pairing requests: during "bond" we register our own
-#     NoInputNoOutput agent (Just Works pairing, the usual case for page turners, keyboards and the watch).
+#  1. Pairing / connecting: VeraHome sends "bt scan|visible|list|bond|connect|disconnect|unbond|enable|disable|mode|
+#     exitreboot" over the command FIFO; here they become bluetoothctl calls. Results go to $X/ctl/bt.list / bt.result.
+#     Nickel is not running while Android is, so nothing answers pairing requests: during "bond" / "visible" we register
+#     our own NoInputNoOutput agent (Just Works), make the adapter pairable, and answer its prompts (yes / PIN 0000).
 #  2. Key bridge bin/vdbtkeys: a connected HID device becomes a kernel input device (bus 0005). The container has a
 #     private /dev, so vdbtkeys grabs it and re-emits it inside Android (page turners remapped to volume keys by default;
-#     keyboards cloned; full-keyboard devices named in BT_PT_NAMES, e.g. a Galaxy Watch, treated as page turners).
+#     keyboards cloned; devices named in BT_PT_NAMES (e.g. a Galaxy Watch) or set to "Use as page turner" are strict
+#     page turners: only next / previous, PowerPoint keys included, Esc / F5 dropped).
 #
 # Turning Bluetooth on from here only works when the driver is already loaded (Bluetooth was on in Kobo's settings at
 # some point since boot). Loading the MediaTek driver outside Nickel is what makes MTK Kobos crash-reboot later
@@ -22,7 +23,8 @@
 # restarting Nickel (bt_exit_needs_reboot, used by framework_start). BT_EXIT_REBOOT=0 turns that off.
 #
 # Settings ($SYS/settings.conf): BT_BRIDGE=auto|1|0, BT_PT_MAP=volume|page|dpad|raw, BT_PT_SWAP=0|1,
-#   BT_PT_NAMES=watch,ppt,presenter (case-insensitive name fragments), BT_EXIT_REBOOT=auto|0.
+#   BT_PT_NAMES=watch,ppt,presenter (case-insensitive name fragments), BT_PT_MACS= / BT_KBD_MACS= ("Use as", per
+#   address), BT_EXIT_REBOOT=auto|0. All but BT_PT_NAMES are set from VeraHome's Bluetooth page.
 BTCTL=/usr/bin/bluetoothctl
 
 bt_supported() {
@@ -56,7 +58,23 @@ bt_sess_start() {
     sleep 1                                      # let it connect to bluetoothd before the first command
 }
 bt_say() { echo "$*" >&7 2>/dev/null; }
+# Answer the agent's prompts in the session (Nickel, which normally does it, is not running): "(yes/no)" -> yes
+# (confirm passkey on a watch / phone, authorize an incoming HID connection), "Enter PIN code" -> 0000 (older page
+# turners and keyboards with legacy pairing). Only while our own session runs; stopped by bt_sess_end.
+bt_sess_answer() {
+    (
+        ny=0; np=0
+        while [ -p $W/bt.in ]; do
+            y=$(grep -c '(yes/no)' $W/bt.sess.out 2>/dev/null); p=$(grep -c 'Enter PIN code' $W/bt.sess.out 2>/dev/null)
+            while [ "${y:-0}" -gt $ny ]; do echo yes >&7 2>/dev/null; ny=$((ny + 1)); t "bt: pairing prompt answered: yes"; done
+            while [ "${p:-0}" -gt $np ]; do echo 0000 >&7 2>/dev/null; np=$((np + 1)); t "bt: PIN request answered: 0000"; done
+            usleep 300000
+        done
+    ) &
+    bap=$!
+}
 bt_sess_end() {
+    [ -n "${bap:-}" ] && kill "$bap" 2>/dev/null; bap=
     bt_say quit; exec 7>&- 2>/dev/null
     i=0; while kill -0 "$bsp" 2>/dev/null && [ $i -lt 30 ]; do usleep 100000; i=$((i + 1)); done
     kill "$bsp" 2>/dev/null
@@ -206,10 +224,21 @@ bt_status_lines() {
     echo "btmap=${BT_PT_MAP:-volume}"
     echo "btswap=${BT_PT_SWAP:-0}"
     echo "btbridge=$(bt_mode)"
+    [ "${BT_EXIT_REBOOT:-auto}" = 0 ] && echo "btexitreboot=0" || echo "btexitreboot=auto"
 }
 
-# $X/ctl/bt.list: name<TAB>MAC<TAB>paired<TAB>connected, paired first. Nearby devices without a name are left out
-# (BLE beacons etc.; BlueZ shows them as AA-BB-CC-...). Only paired devices need "info" (connected state).
+# "Use as" chosen in VeraHome for one device: pt (page turner) | kbd (keyboard) | auto (by device type / name list)
+bt_use_of() {
+    case ",$(echo "${BT_PT_MACS:-}" | tr a-f A-F)," in *",$1,"*) echo pt; return ;; esac
+    case ",$(echo "${BT_KBD_MACS:-}" | tr a-f A-F)," in *",$1,"*) echo kbd; return ;; esac
+    echo auto
+}
+# how the key bridge treats a connected device right now (from vdbtkeys' state file: kind, name, address)
+bt_kind_of() { awk -F'\t' -v m="$1" 'toupper($3) == m { print ($1 == "keyboard" ? "kbd" : "pt"); exit }' $W/bt.state 2>/dev/null; }
+
+# $X/ctl/bt.list: name<TAB>MAC<TAB>paired<TAB>connected<TAB>use (pt|kbd|auto)<TAB>kind now (pt|kbd|empty), paired first.
+# Nearby devices without a name are left out (BLE beacons etc.; BlueZ shows them as AA-BB-CC-...).
+# Only paired devices need "info" (connected state).
 bt_list_write() {
     mkdir -p $X/ctl
     pm=" $(bt_paired_macs | tr '\n' ' ') "
@@ -219,10 +248,10 @@ bt_list_write() {
         case "$pm" in
             *" $M "*)
                 c=0; bt_ctl 5 info "$m" | grep -q 'Connected: yes' && c=1
-                printf '%s\t%s\t1\t%s\n' "${nm:-$M}" "$M" "$c" ;;
+                printf '%s\t%s\t1\t%s\t%s\t%s\n' "${nm:-$M}" "$M" "$c" "$(bt_use_of "$M")" "$(bt_kind_of "$M")" ;;
             *)
                 case "$nm" in ''|??-??-??-??-??-??) continue ;; esac
-                printf '%s\t%s\t0\t0\n' "$nm" "$M" ;;
+                printf '%s\t%s\t0\t0\t%s\t\n' "$nm" "$M" "$(bt_use_of "$M")" ;;
         esac
     done > $X/ctl/bt.list.all
     # paired first, keeping BlueZ's order inside each group
@@ -271,21 +300,24 @@ bt_scan() {
     bt_result state=done op=scan ok=1 "count=$(wc -l < $X/ctl/bt.list 2>/dev/null | tr -d ' ')"
 }
 
-# Pair with our own NoInputNoOutput agent (Nickel is not there to answer), then trust (so BlueZ reconnects it after
-# sleep / range loss) and connect.
+# Pair with our own agent (Nickel, which normally answers, is not running): NoInputNoOutput = Just Works for page
+# turners; bt_sess_answer confirms a passkey a watch / phone may still ask about and gives PIN 0000 to legacy devices.
+# The adapter is made pairable first (Nickel may have left it non-pairable outside its Bluetooth screen). Then trust
+# (BlueZ only accepts HID reconnects from trusted devices without asking, e.g. after sleep) and connect.
 bt_bond() {
     mac=$1
     bt_on || { bt_result state=done op=bond "mac=$mac" ok=0 error=off; return 1; }
     bt_result state=running op=bond "mac=$mac" secs=45
     t "bt: bond $mac"
     bt_sess_start || { bt_result state=done op=bond "mac=$mac" ok=0 error=lipc; return 1; }
-    bt_say "agent NoInputNoOutput"; bt_say "default-agent"
+    bt_say "agent NoInputNoOutput"; bt_say "default-agent"; bt_say "pairable on"
+    bt_sess_answer
     bt_say "pair $mac"
     ok=; err=timeout; end=$(( $(date +%s) + 35 ))
     while [ $(date +%s) -lt $end ]; do
         sleep 1
-        grep -qE 'Failed to pair|AuthenticationFailed|AuthenticationRejected|AuthenticationCanceled' $W/bt.sess.out 2>/dev/null && { err=failed; break; }
         bt_ctl 5 info "$mac" | grep -q 'Paired: yes' && { ok=1; break; }
+        grep -qE 'Failed to pair|AuthenticationFailed|AuthenticationRejected|AuthenticationCanceled|ConnectionAttemptFailed' $W/bt.sess.out 2>/dev/null && { err=failed; break; }
     done
     if [ -n "$ok" ]; then bt_say "trust $mac"; sleep 1; fi
     bt_sess_end
@@ -294,6 +326,39 @@ bt_bond() {
     bt_list_write
     bt_connect_wait "$mac" bond
 }
+# "Make Kobo visible": for devices that pair from their own side (a phone or watch app that lists hosts, keyboards
+# that start pairing themselves). For up to 2 minutes the Kobo is discoverable and pairable with our agent answering;
+# every device that newly pairs is trusted and connected, and the window closes 5 s after the first one.
+bt_visible() {
+    bt_on || { bt_result state=done op=visible ok=0 error=off; return 1; }
+    bt_result state=running op=visible secs=125
+    t "bt: visible for pairing (120 s)"
+    before=" $(bt_paired_macs | tr '\n' ' ') "
+    bt_sess_start || { bt_result state=done op=visible ok=0 error=lipc; return 1; }
+    bt_say "agent NoInputNoOutput"; bt_say "default-agent"; bt_say "pairable on"
+    bt_say "discoverable-timeout 120"; bt_say "discoverable on"
+    bt_sess_answer
+    new=; end=$(( $(date +%s) + 120 ))
+    while [ $(date +%s) -lt $end ]; do
+        sleep 2
+        for m in $(bt_paired_macs); do
+            case "$before $new " in *" $m "*) continue ;; esac
+            new="$new $m"; bt_say "trust $m"; t "bt: $m paired from its side, trusted"
+            [ $((end - $(date +%s))) -gt 5 ] && end=$(( $(date +%s) + 5 ))
+        done
+        bt_list_write
+    done
+    bt_say "discoverable off"; sleep 1
+    bt_sess_end
+    n=0
+    for m in $new; do n=$((n + 1)); bt_ctl 15 connect "$m" >/dev/null; done
+    bt_list_write
+    [ $n -gt 0 ] && [ "$(bt_mode)" != 0 ] && ! alive $W/bt.pid && bt_late_start
+    set -- $new
+    bt_result state=done op=visible ok=1 "count=$n" "mac=${1:-}"
+    t "bt: visible window closed, $n new device(s)"
+}
+
 bt_connect_wait() {  # MAC op
     bt_result state=running op=$2 "mac=$1" secs=20
     bt_is "$1" connected || { bt_ctl 15 connect "$1" >/dev/null; bt_wait 5 bt_has "$1" connected; }
@@ -352,21 +417,27 @@ bt_power() {
 # Command FIFO (one line; the argument string is split here):
 #   bt map volume|page|dpad|raw / bt swap 0|1   saved in settings.conf, SIGHUP makes vdbtkeys re-read it
 #   bt bridge auto|1|0                          key bridge on (auto) / off
-#   bt list | scan | enable | disable
+#   bt mode <MAC> pt|kbd|auto                   "Use as" for one device (BT_PT_MACS / BT_KBD_MACS), applied at once
+#   bt exitreboot auto|0                        leaving Android with Bluetooth on: reboot the Kobo (auto) / restart Nickel
+#   bt list | scan | visible | enable | disable
 #   bt bond|connect|disconnect|unbond <MAC>     MAC must be upper-case AA:BB:CC:DD:EE:FF, otherwise nothing happens
 # Slow operations run in the background (the FIFO must not block), one at a time; busy -> error=busy.
+bt_conf_set() {  # KEY VALUE: settings.conf + this shell
+    { grep -v "^$1=" $SYS/settings.conf 2>/dev/null; echo "$1=$2"; } > $SYS/settings.conf.tmp && mv -f $SYS/settings.conf.tmp $SYS/settings.conf
+    eval "$1=\$2"
+}
 bt_cmd() {
     sub=${1%% *}; arg=; [ "$sub" != "$1" ] && arg=${1#* }
     case "$sub" in
-        map|swap|bridge)
+        map|swap|bridge|exitreboot)
             case "$sub:$arg" in
                 map:volume|map:page|map:dpad|map:raw) k=BT_PT_MAP ;;
                 swap:0|swap:1) k=BT_PT_SWAP ;;
                 bridge:auto|bridge:0|bridge:1) k=BT_BRIDGE ;;
+                exitreboot:auto|exitreboot:0) k=BT_EXIT_REBOOT ;;
                 *) t "bt: bad argument"; return 1 ;;
             esac
-            { grep -v "^$k=" $SYS/settings.conf 2>/dev/null; echo "$k=$arg"; } > $SYS/settings.conf.tmp && mv -f $SYS/settings.conf.tmp $SYS/settings.conf
-            case "$k" in BT_PT_MAP) BT_PT_MAP=$arg ;; BT_PT_SWAP) BT_PT_SWAP=$arg ;; BT_BRIDGE) BT_BRIDGE=$arg ;; esac
+            bt_conf_set $k "$arg"
             alive $W/bt.pid && kill -HUP "$(cat $W/bt.pid)" 2>/dev/null
             if [ "$k" = BT_BRIDGE ] && bt_supported; then
                 case "$arg" in
@@ -377,10 +448,23 @@ bt_cmd() {
             t "bt: $k=$arg"
             status_write 2>/dev/null
             return 0 ;;
+        mode)
+            m=${arg%% *}; v=${arg#* }
+            bt_mac_ok "$m" || { t "bt: mode rejected (bad address)"; return 1; }
+            case "$v" in pt|kbd|auto) ;; *) t "bt: bad argument"; return 1 ;; esac
+            # drop the address from both lists, then add it to the chosen one
+            ptl=$(echo "${BT_PT_MACS:-}" | tr a-f A-F | tr ',' '\n' | grep -vx "$m" | grep . | tr '\n' ',' | sed 's/,$//')
+            kbl=$(echo "${BT_KBD_MACS:-}" | tr a-f A-F | tr ',' '\n' | grep -vx "$m" | grep . | tr '\n' ',' | sed 's/,$//')
+            case "$v" in pt) ptl=${ptl:+$ptl,}$m ;; kbd) kbl=${kbl:+$kbl,}$m ;; esac
+            bt_conf_set BT_PT_MACS "$ptl"; bt_conf_set BT_KBD_MACS "$kbl"
+            alive $W/bt.pid && kill -HUP "$(cat $W/bt.pid)" 2>/dev/null   # vdbtkeys re-adds the device if connected
+            t "bt: $m used as $v"
+            ( sleep 1; bt_list_write; status_write ) </dev/null >>${LOG:-/dev/null} 2>&1 &
+            return 0 ;;
     esac
     bt_supported || { bt_result state=done "op=$sub" ok=0 error=unsupported; return 1; }
     case "$sub" in
-        list|scan|enable|disable) [ -z "$arg" ] || { t "bt: bad argument"; return 1; } ;;
+        list|scan|visible|enable|disable) [ -z "$arg" ] || { t "bt: bad argument"; return 1; } ;;
         bond|connect|disconnect|unbond)
             bt_mac_ok "$arg" || { t "bt: $sub rejected (bad address)"; bt_result state=done "op=$sub" ok=0 error=badmac; return 1; } ;;
         *) t "bt: unknown command"; return 1 ;;
@@ -391,6 +475,7 @@ bt_cmd() {
         case "$sub" in
             list) bt_list_write; bt_result state=done op=list ok=1 ;;
             scan) bt_scan ;;
+            visible) bt_visible ;;
             enable) bt_power 1 ;;
             disable) bt_power 0 ;;
             bond) bt_bond "$arg" ;;

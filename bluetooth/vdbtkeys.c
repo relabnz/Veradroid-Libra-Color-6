@@ -24,10 +24,14 @@
  *                       [--pt-names LIST]
  *   --state FILE   : rewritten on every connect / disconnect, one "kind<TAB>name" line per bridged device (status.sh reads it)
  *   --no-kindle-pt : leave kindle-input-pt alone (only real Bluetooth devices are bridged)
- *   --pt-names LIST: comma-separated, case-insensitive name fragments of devices that report a full keyboard but are
- *                    used as page turners (default "watch,ppt,presenter": a Samsung Galaxy Watch running PPT Controller
- *                    pairs as a Bluetooth keyboard + mouse). Matching devices get page-turner remapping instead of a
- *                    keyboard clone. Also BT_PT_NAMES= in --conf (an empty value turns it off). Read when a device connects.
+ *   --pt-names LIST: comma-separated, case-insensitive name fragments of presentation remotes (default
+ *                    "watch,ppt,presenter": a Samsung Galaxy Watch running PPT Controller pairs as a Bluetooth keyboard +
+ *                    mouse). Also BT_PT_NAMES= in --conf (an empty value turns it off).
+ *   Per device, by Bluetooth address (sysfs "uniq"), from VeraHome's "Use as": BT_PT_MACS= (page turner) and
+ *   BT_KBD_MACS= (keyboard) in --conf, comma-separated; they win over the name list and over auto.
+ *   Name / address page turners are "strict": only next / previous get through (arrows, Page Up / Down, Space, Enter,
+ *   N / P / Backspace, mouse wheel = PowerPoint's own keys); Esc (would be Back in Android), F5, B / W and letters are
+ *   dropped. SIGHUP re-reads --conf; a connected device whose kind changed is dropped and added again.
  *   Page turners whose key has no keycode on this kernel (only EV_MSC/MSC_SCAN with the HID usage reaches userspace,
  *   seen on a Kobo Libra Colour) still turn pages: a report with a known usage and no EV_KEY is sent as a key click.
  *   A keyboard that connects before the container exists is published into the container as soon as its init appears
@@ -67,6 +71,9 @@ struct dev {
     int grabbed;
     int pending;       /* keyboard clone not yet visible in the container (no container pid yet) */
     int scan, frame_key; /* page turner: HID usage from MSC_SCAN in this report, and whether an EV_KEY came with it */
+    int strict;        /* page turner by name / address (e.g. a watch that reports a full keyboard): only next / previous */
+    char uniq[32];     /* Bluetooth address of the remote device (sysfs "uniq", set by hidp / bluetoothd), may be empty */
+    char ev[16];       /* eventN, to re-add the device when its kind changes */
 };
 
 static FILE *logf_;
@@ -82,6 +89,7 @@ static volatile sig_atomic_t want_release, want_grab, want_quit, want_conf;
 static const char *conf;
 static char mapbuf[16];
 static char ptnames[256] = "watch,ppt,presenter";
+static char ptmacs[512], kbdmacs[512];   /* BT_PT_MACS / BT_KBD_MACS: per-device "Use as" choice from VeraHome */
 static int released;
 
 static void lg(const char *fmt, ...) {
@@ -98,7 +106,8 @@ static void on_sig(int s) { if (s == SIGUSR1) want_release = 1; else if (s == SI
 static void read_conf(void) {
     if (!conf) return;
     FILE *f = fopen(conf, "r"); if (!f) return;
-    char l[256];
+    char l[640];
+    ptmacs[0] = kbdmacs[0] = 0;              /* a removed line means "no device chosen" */
     while (fgets(l, sizeof l, f)) {
         l[strcspn(l, "\r\n")] = 0;
         if (!strncmp(l, "BT_PT_MAP=", 10)) {
@@ -106,6 +115,8 @@ static void read_conf(void) {
             if (!strcmp(v, "volume") || !strcmp(v, "page") || !strcmp(v, "dpad") || !strcmp(v, "raw")) { snprintf(mapbuf, sizeof mapbuf, "%s", v); map = mapbuf; }
         } else if (!strncmp(l, "BT_PT_SWAP=", 11)) swap_dir = l[11] == '1';
         else if (!strncmp(l, "BT_PT_NAMES=", 12)) snprintf(ptnames, sizeof ptnames, "%s", l + 12);
+        else if (!strncmp(l, "BT_PT_MACS=", 11)) snprintf(ptmacs, sizeof ptmacs, "%s", l + 11);
+        else if (!strncmp(l, "BT_KBD_MACS=", 12)) snprintf(kbdmacs, sizeof kbdmacs, "%s", l + 12);
     }
     fclose(f);
     lg("conf: map=%s swap=%d pt-names=%s", map, swap_dir, ptnames);
@@ -279,7 +290,7 @@ static void write_state(void) {
     char tmp[256]; snprintf(tmp, sizeof tmp, "%s.tmp", statefile);
     FILE *f = fopen(tmp, "w"); if (!f) return;
     for (int i = 0; i < MAXDEV; i++)
-        if (devs[i].fd >= 0) fprintf(f, "%s\t%s\n", devs[i].kbd ? "keyboard" : "pageturner", devs[i].name);
+        if (devs[i].fd >= 0) fprintf(f, "%s\t%s\t%s\n", devs[i].kbd ? "keyboard" : "pageturner", devs[i].name, devs[i].uniq);
     fclose(f); rename(tmp, statefile);
 }
 
@@ -331,10 +342,41 @@ static int usage_key(int u) {
     case 0x7004f: return KEY_RIGHT;    case 0x70050: return KEY_LEFT;     case 0x70051: return KEY_DOWN;
     case 0x70052: return KEY_UP;       case 0x7004b: return KEY_PAGEUP;   case 0x7004e: return KEY_PAGEDOWN;
     case 0x7002c: return KEY_SPACE;    case 0x70028: return KEY_ENTER;
+    case 0x70011: return KEY_N;        case 0x70013: return KEY_P;        case 0x7002a: return KEY_BACKSPACE;
     case 0xc00e9: return KEY_VOLUMEUP; case 0xc00ea: return KEY_VOLUMEDOWN;
     case 0xc00b5: return KEY_NEXTSONG; case 0xc00b6: return KEY_PREVIOUSSONG;
     }
     return 0;
+}
+
+/* Strict page turners (name / address match: presentation remotes such as the Samsung watch's PPT Controller in
+ * slideshow mode). PowerPoint also takes N / P / Backspace for next / previous, so those turn pages too. Everything else
+ * (Esc = end slideshow, which Android would take as Back; F5 = start; B / W = black / white screen; letters) is dropped. */
+static int strict_key(int c) {
+    if (c == KEY_N) return KEY_PAGEDOWN;
+    if (c == KEY_P || c == KEY_BACKSPACE) return KEY_PAGEUP;
+    return direction(c) ? c : 0;
+}
+
+/* address in a comma-separated list (case-insensitive) */
+static int mac_in(const char *list, const char *mac) {
+    size_t n = strlen(mac);
+    if (!n) return 0;
+    for (const char *p = list; *p; ) {
+        while (*p == ',' || *p == ' ') p++;
+        if (!strncasecmp(p, mac, n) && (p[n] == 0 || p[n] == ',' || p[n] == ' ')) return 1;
+        while (*p && *p != ',') p++;
+    }
+    return 0;
+}
+
+/* kind of a device: keyboard clone, page turner, or strict page turner. Per-device choice (address) first, then the
+ * name list, then auto (a device with letter keys is a keyboard). */
+static void kind_of(const char *name, const char *uniq, int letters, int ispt, int *kbd, int *strict) {
+    int fkbd = !ispt && uniq[0] && mac_in(kbdmacs, uniq);
+    int fpt = !ispt && !fkbd && ((uniq[0] && mac_in(ptmacs, uniq)) || pt_named(name));
+    *kbd = !ispt && !fpt && (fkbd || letters >= 20);
+    *strict = fpt;
 }
 
 static void try_add(const char *ev) {
@@ -359,12 +401,13 @@ static void try_add(const char *ev) {
     struct dev *dv = &devs[slot];
     dv->fd = fd; dv->ufd = -1; dv->clone_node[0] = 0;
     snprintf(dv->path, sizeof dv->path, "%s", path); snprintf(dv->name, sizeof dv->name, "%s", name);
+    snprintf(dv->ev, sizeof dv->ev, "%s", ev);
+    dv->uniq[0] = 0; sysattr(ev, "uniq", dv->uniq, sizeof dv->uniq);
     unsigned long keys[NLONGS(KEY_CNT)] = {0};
     ioctl(fd, EVIOCGBIT(EV_KEY, sizeof keys), keys);
     int letters = 0;
     for (int k = KEY_Q; k <= KEY_M; k++) if (TESTBIT(k, keys)) letters++;
-    int ptn = !ispt && letters >= 20 && pt_named(name);
-    dv->kbd = !ispt && letters >= 20 && !ptn;
+    kind_of(name, dv->uniq, letters, ispt, &dv->kbd, &dv->strict);
     if (!released) {
         if (ioctl(fd, EVIOCGRAB, 1) < 0) {
             /* 5.20+: input_manager already holds the raw Kindle Remote; we get it via kindle-input-pt instead */
@@ -373,7 +416,8 @@ static void try_add(const char *ev) {
         }
         dv->grabbed = 1;
     }
-    lg("add %s name=\"%s\" bus=%s %s", path, name, bus, dv->kbd ? "keyboard" : ptn ? "page-turner (name match, has a full keyboard)" : "page-turner");
+    lg("add %s name=\"%s\" addr=%s bus=%s letters=%d %s", path, name, dv->uniq[0] ? dv->uniq : "-", bus, letters,
+       dv->kbd ? "keyboard" : dv->strict ? "page-turner (strict: next / previous only)" : "page-turner");
     if (dv->kbd && make_clone(dv) < 0) lg("keyboard clone failed: %s", strerror(errno));
     write_state();
 }
@@ -410,14 +454,45 @@ static void handle(struct dev *dv) {
                 /* The kernel sends MSC_SCAN only when a key's state changes, and drops the EV_KEY when the device did not
                  * declare that keycode: then only the press reaches us (no release), so send a full click. */
                 int k = (dv->scan && !dv->frame_key) ? usage_key(dv->scan) : 0;
+                if (k && dv->strict) k = strict_key(k);
                 if (k) { lg("usage 0x%x without a key event -> click %d", (unsigned)dv->scan, k); pt_key(k, 1); pt_key(k, 0); }
                 dv->scan = 0; dv->frame_key = 0;
                 continue;
             }
+            /* strict: a mouse wheel (bezel / touchpad scroll) turns pages like in PowerPoint: down = next */
+            if (dv->strict && e[i].type == EV_REL && e[i].code == REL_WHEEL && e[i].value) {
+                int k = e[i].value < 0 ? KEY_PAGEDOWN : KEY_PAGEUP;
+                pt_key(k, 1); pt_key(k, 0);
+                continue;
+            }
             if (e[i].type != EV_KEY) continue;
             dv->frame_key = 1;
+            if (dv->strict) {
+                int k = strict_key(e[i].code);
+                if (!k) { if (e[i].value == 1) lg("key %d dropped (strict page turner: next / previous only)", e[i].code); continue; }
+                pt_key(k, e[i].value);
+                continue;
+            }
             pt_key(e[i].code, e[i].value);
         }
+    }
+}
+
+/* settings re-read (SIGHUP): a connected device whose kind changed ("Use as" in VeraHome) is dropped and added again */
+static void reclassify(void) {
+    for (int i = 0; i < MAXDEV; i++) {
+        struct dev *dv = &devs[i];
+        if (dv->fd < 0) continue;
+        unsigned long keys[NLONGS(KEY_CNT)] = {0};
+        ioctl(dv->fd, EVIOCGBIT(EV_KEY, sizeof keys), keys);
+        int letters = 0;
+        for (int k = KEY_Q; k <= KEY_M; k++) if (TESTBIT(k, keys)) letters++;
+        int kbd, strict;
+        kind_of(dv->name, dv->uniq, letters, !no_kindle_pt && !strcmp(dv->name, "kindle-input-pt"), &kbd, &strict);
+        if (kbd == dv->kbd && strict == dv->strict) continue;
+        char ev[16]; snprintf(ev, sizeof ev, "%s", dv->ev);
+        dev_close(dv, "kind changed");
+        try_add(ev);
     }
 }
 
@@ -460,7 +535,7 @@ int main(int argc, char **argv) {
     while (!want_quit) {
         if (want_release) { want_release = 0; set_grab(0); }
         if (want_grab) { want_grab = 0; set_grab(1); }
-        if (want_conf) { want_conf = 0; read_conf(); }
+        if (want_conf) { want_conf = 0; read_conf(); reclassify(); }
         struct pollfd p[MAXDEV + 1]; int idx[MAXDEV + 1], n = 0;
         p[n].fd = in; p[n].events = POLLIN; idx[n++] = -1;
         for (int i = 0; i < MAXDEV; i++) if (devs[i].fd >= 0) { p[n].fd = devs[i].fd; p[n].events = POLLIN; idx[n++] = i; }
