@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * vdbtkeys: Bluetooth input bridge for VeraDroid (host side, runs on the Kindle).
+ * vdbtkeys: Bluetooth input bridge for VeraDroid (host side, runs on the Kindle or the Kobo).
  *
+ * Kobo (Libra Colour, BlueZ 5.65): bluetoothd + the kernel's hidp (classic HID: keyboards, the Samsung watch "PPT
+ * Controller") or uhid (BLE page turners) create the input device; everything below works the same.
  * Kindle's own Bluetooth stack (btmanagerd / acsbtfd, a Bluedroid fork) keeps the radio. When a Bluetooth HID device
  * (page turner, keyboard, Kindle Remote) connects, its HID host creates a kernel input device through /dev/uhid
  * (bus BUS_BLUETOOTH) — or, on 5.20+, input_manager re-emits the Kindle Remote on the virtual "kindle-input-pt".
@@ -19,8 +21,15 @@
  *
  * Usage: vdbtkeys <log> [--map volume|page|dpad|raw] [--swap] [--conf settings.conf (SIGHUP re-reads)] [--pidfile FILE (container init pid)]
  *                       [--drop-flag FILE]... [--action SCRIPT] [--name-match NAME]... [--state FILE] [--no-kindle-pt]
+ *                       [--pt-names LIST]
  *   --state FILE   : rewritten on every connect / disconnect, one "kind<TAB>name" line per bridged device (status.sh reads it)
  *   --no-kindle-pt : leave kindle-input-pt alone (only real Bluetooth devices are bridged)
+ *   --pt-names LIST: comma-separated, case-insensitive name fragments of devices that report a full keyboard but are
+ *                    used as page turners (default "watch,ppt,presenter": a Samsung Galaxy Watch running PPT Controller
+ *                    pairs as a Bluetooth keyboard + mouse). Matching devices get page-turner remapping instead of a
+ *                    keyboard clone. Also BT_PT_NAMES= in --conf (an empty value turns it off). Read when a device connects.
+ *   Page turners whose key has no keycode on this kernel (only EV_MSC/MSC_SCAN with the HID usage reaches userspace,
+ *   seen on a Kobo Libra Colour) still turn pages: a report with a known usage and no EV_KEY is sent as a key click.
  *   A keyboard that connects before the container exists is published into the container as soon as its init appears
  *   (poll wakes every 2 s only while such a keyboard is pending; otherwise poll blocks forever).
  * Build: arm-linux-gnueabihf-gcc -O2 -static -o vdbtkeys vdbtkeys.c
@@ -57,6 +66,7 @@ struct dev {
     char path[64], name[128], clone_node[160];
     int grabbed;
     int pending;       /* keyboard clone not yet visible in the container (no container pid yet) */
+    int scan, frame_key; /* page turner: HID usage from MSC_SCAN in this report, and whether an EV_KEY came with it */
 };
 
 static FILE *logf_;
@@ -71,6 +81,7 @@ static const char *statefile; static int no_kindle_pt;
 static volatile sig_atomic_t want_release, want_grab, want_quit, want_conf;
 static const char *conf;
 static char mapbuf[16];
+static char ptnames[256] = "watch,ppt,presenter";
 static int released;
 
 static void lg(const char *fmt, ...) {
@@ -94,9 +105,10 @@ static void read_conf(void) {
             const char *v = l + 10;
             if (!strcmp(v, "volume") || !strcmp(v, "page") || !strcmp(v, "dpad") || !strcmp(v, "raw")) { snprintf(mapbuf, sizeof mapbuf, "%s", v); map = mapbuf; }
         } else if (!strncmp(l, "BT_PT_SWAP=", 11)) swap_dir = l[11] == '1';
+        else if (!strncmp(l, "BT_PT_NAMES=", 12)) snprintf(ptnames, sizeof ptnames, "%s", l + 12);
     }
     fclose(f);
-    lg("conf: map=%s swap=%d", map, swap_dir);
+    lg("conf: map=%s swap=%d pt-names=%s", map, swap_dir, ptnames);
 }
 
 static const int pt_keys[] = { KEY_VOLUMEUP, KEY_VOLUMEDOWN, KEY_PAGEUP, KEY_PAGEDOWN, KEY_UP, KEY_DOWN, KEY_LEFT,
@@ -302,6 +314,29 @@ static int sysattr(const char *ev, const char *attr, char *out, size_t n) {
     out[strcspn(out, "\n")] = 0; fclose(f); return 0;
 }
 
+/* full-keyboard devices that are really page turners (BT_PT_NAMES / --pt-names) */
+static int pt_named(const char *name) {
+    char buf[sizeof ptnames]; snprintf(buf, sizeof buf, "%s", ptnames);
+    for (char *save = NULL, *s = strtok_r(buf, ",", &save); s; s = strtok_r(NULL, ",", &save)) {
+        while (*s == ' ') s++;
+        size_t n = strlen(s); while (n && s[n - 1] == ' ') s[--n] = 0;
+        if (n && strcasestr(name, s)) return 1;
+    }
+    return 0;
+}
+
+/* HID usage (page << 16 | id, the MSC_SCAN value) -> key, for the MSC_SCAN-only fallback */
+static int usage_key(int u) {
+    switch ((unsigned)u) {
+    case 0x7004f: return KEY_RIGHT;    case 0x70050: return KEY_LEFT;     case 0x70051: return KEY_DOWN;
+    case 0x70052: return KEY_UP;       case 0x7004b: return KEY_PAGEUP;   case 0x7004e: return KEY_PAGEDOWN;
+    case 0x7002c: return KEY_SPACE;    case 0x70028: return KEY_ENTER;
+    case 0xc00e9: return KEY_VOLUMEUP; case 0xc00ea: return KEY_VOLUMEDOWN;
+    case 0xc00b5: return KEY_NEXTSONG; case 0xc00b6: return KEY_PREVIOUSSONG;
+    }
+    return 0;
+}
+
 static void try_add(const char *ev) {
     if (strncmp(ev, "event", 5)) return;
     char path[64]; snprintf(path, sizeof path, "/dev/input/%s", ev);
@@ -328,7 +363,8 @@ static void try_add(const char *ev) {
     ioctl(fd, EVIOCGBIT(EV_KEY, sizeof keys), keys);
     int letters = 0;
     for (int k = KEY_Q; k <= KEY_M; k++) if (TESTBIT(k, keys)) letters++;
-    dv->kbd = !ispt && letters >= 20;
+    int ptn = !ispt && letters >= 20 && pt_named(name);
+    dv->kbd = !ispt && letters >= 20 && !ptn;
     if (!released) {
         if (ioctl(fd, EVIOCGRAB, 1) < 0) {
             /* 5.20+: input_manager already holds the raw Kindle Remote; we get it via kindle-input-pt instead */
@@ -337,7 +373,7 @@ static void try_add(const char *ev) {
         }
         dv->grabbed = 1;
     }
-    lg("add %s name=\"%s\" bus=%s %s", path, name, bus, dv->kbd ? "keyboard" : "page-turner");
+    lg("add %s name=\"%s\" bus=%s %s", path, name, bus, dv->kbd ? "keyboard" : ptn ? "page-turner (name match, has a full keyboard)" : "page-turner");
     if (dv->kbd && make_clone(dv) < 0) lg("keyboard clone failed: %s", strerror(errno));
     write_state();
 }
@@ -347,6 +383,16 @@ static void scan_all(void) {
     struct dirent *e;
     while ((e = readdir(d))) try_add(e->d_name);
     closedir(d);
+}
+
+/* one page-turner key event -> remapped on veradroid-btkeys */
+static void pt_key(int c, int v) {
+    if (c == KEY_BRIGHTNESSUP || c == KEY_BRIGHTNESSDOWN) { if (v) run_action("light", c == KEY_BRIGHTNESSUP ? "+" : "-"); return; }
+    if (c == KEY_POWER) return;               /* Kindle Remote "sleep": the host owns sleep */
+    int m = remap(c);
+    if (v == 1) { int d = direction(c); if (d) epd_dir(swap_dir ? -d : d); }   /* before Android draws the new page */
+    emit(btkeys, EV_KEY, m, v); emit(btkeys, EV_SYN, SYN_REPORT, 0);
+    if (v == 1) lg("key %d -> %d", c, m);
 }
 
 static void handle(struct dev *dv) {
@@ -359,14 +405,18 @@ static void handle(struct dev *dv) {
         int n = r / sizeof e[0];
         for (int i = 0; i < n; i++) {
             if (dv->kbd) { if (dv->ufd >= 0 && write(dv->ufd, &e[i], sizeof e[i]) < 0) lg("kbd write: %s", strerror(errno)); continue; }
+            if (e[i].type == EV_MSC && e[i].code == MSC_SCAN) { dv->scan = e[i].value; continue; }
+            if (e[i].type == EV_SYN && e[i].code == SYN_REPORT) {
+                /* The kernel sends MSC_SCAN only when a key's state changes, and drops the EV_KEY when the device did not
+                 * declare that keycode: then only the press reaches us (no release), so send a full click. */
+                int k = (dv->scan && !dv->frame_key) ? usage_key(dv->scan) : 0;
+                if (k) { lg("usage 0x%x without a key event -> click %d", (unsigned)dv->scan, k); pt_key(k, 1); pt_key(k, 0); }
+                dv->scan = 0; dv->frame_key = 0;
+                continue;
+            }
             if (e[i].type != EV_KEY) continue;
-            int c = e[i].code, v = e[i].value;
-            if (c == KEY_BRIGHTNESSUP || c == KEY_BRIGHTNESSDOWN) { if (v) run_action("light", c == KEY_BRIGHTNESSUP ? "+" : "-"); continue; }
-            if (c == KEY_POWER) continue;               /* Kindle Remote "sleep": Kindle's powerd owns sleep */
-            int m = remap(c);
-            if (v == 1) { int d = direction(c); if (d) epd_dir(swap_dir ? -d : d); }   /* before Android draws the new page */
-            emit(btkeys, EV_KEY, m, v); emit(btkeys, EV_SYN, SYN_REPORT, 0);
-            if (v == 1) lg("key %d -> %d", c, m);
+            dv->frame_key = 1;
+            pt_key(e[i].code, e[i].value);
         }
     }
 }
@@ -381,7 +431,7 @@ static void set_grab(int on) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 2) { fprintf(stderr, "usage: vdbtkeys <log> [--map volume|page|dpad|raw] [--swap] [--conf F] [--pidfile F] [--drop-flag F] [--action S] [--name-match N] [--state F] [--no-kindle-pt]\n"); return 2; }
+    if (argc < 2) { fprintf(stderr, "usage: vdbtkeys <log> [--map volume|page|dpad|raw] [--swap] [--conf F] [--pidfile F] [--drop-flag F] [--action S] [--name-match N] [--state F] [--no-kindle-pt] [--pt-names LIST]\n"); return 2; }
     logf_ = fopen(argv[1], "a");
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--map") && i + 1 < argc) map = argv[++i];
@@ -393,6 +443,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--name-match") && i + 1 < argc && nnames < 4) names[nnames++] = argv[++i];
         else if (!strcmp(argv[i], "--state") && i + 1 < argc) statefile = argv[++i];
         else if (!strcmp(argv[i], "--no-kindle-pt")) no_kindle_pt = 1;
+        else if (!strcmp(argv[i], "--pt-names") && i + 1 < argc) snprintf(ptnames, sizeof ptnames, "%s", argv[++i]);
     }
     for (int i = 0; i < MAXDEV; i++) { devs[i].fd = -1; devs[i].ufd = -1; }
     signal(SIGCHLD, SIG_IGN);

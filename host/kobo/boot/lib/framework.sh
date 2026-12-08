@@ -176,6 +176,20 @@ framework_start() {
             t "fw: resumed koreader (pids: $pids)"
         fi
     elif [ "$ui" = nickel ]; then
+        # Restarting Nickel after Bluetooth was turned on crash-reboots MTK Kobos and can lose NickelMenu
+        # (koreader/koreader#12739): reboot cleanly instead while Kobo's Bluetooth service is running (bt.sh).
+        # stop.sh sets FW_DEFER_REBOOT so the reboot happens after it has unmounted the system image.
+        if type bt_exit_needs_reboot >/dev/null 2>&1 && bt_exit_needs_reboot; then
+            if [ -n "${FW_DEFER_REBOOT:-}" ]; then
+                touch "$W/bt.reboot"
+                t "fw: Kobo Bluetooth service is running: will reboot after cleanup instead of restarting nickel (BT_EXIT_REBOOT=0 turns this off)"
+            else
+                t "fw: Kobo Bluetooth service is running: rebooting instead of restarting nickel (BT_EXIT_REBOOT=0 turns this off)"
+                sync
+                reboot
+            fi
+            return 0
+        fi
         orig_bpp=$(cat "$FWD/bpp" 2>/dev/null || true)
         orig_rot=$(cat "$FWD/rot" 2>/dev/null || true)
         if [ -f "$FWD/bpp_changed" ] && [ -n "$orig_bpp" ] && [ -x "$FBDEPTH" ]; then

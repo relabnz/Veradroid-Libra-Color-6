@@ -51,6 +51,8 @@ status_write() {
         kobo_has_light && echo "haslight=1" || echo "haslight=0"
         echo "haslightauto=0"
         type bat_status_lines >/dev/null 2>&1 && bat_status_lines
+        # Bluetooth page turner bridge (bt.sh): btsupported, bton, bt=1 bridge running, btdev = devices it handles
+        type bt_status_lines >/dev/null 2>&1 && bt_status_lines
         ps=$(type wifi_ps_state >/dev/null 2>&1 && wifi_ps_state)
         [ -n "$ps" ] && echo "wifips=$ps"
         echo "wifipsmode=${WIFI_PS:-auto}"
