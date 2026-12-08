@@ -24,7 +24,7 @@ This repository, [relabnz/Veradroid-Libra-Color-6](https://github.com/relabnz/Ve
   - `SLEEP_KEEP_WIFI=0` (new, default): with Wi-Fi on, the device now uses `mem` deep sleep instead of `freeze`; Wi-Fi is re-powered and reconnected on wake. Set `SLEEP_KEEP_WIFI=1` for the v1.1.1 behaviour (Wi-Fi stays associated, higher standby drain).
   - `IDLE_CAP_MS=60000`: the CPU is capped at 1.5 GHz (`IDLE_CAP_KHZ=1500000`) after 60 s without input.
   - Reduced diagnostic logging (`DIAG_*` intervals in `models/libracolour.conf`).
-- **English-default bilingual UI** — the launcher, settings and Kobo-side messages (splash, progress, NickelMenu/KOReader output) are in English by default, with Chinese as the second language. Switch in **Settings → Language / 语言**; VeraHome restarts to apply it.
+- **English-default bilingual UI** — the launcher, settings and Kobo-side messages (splash, progress, NickelMenu/KOReader output) are in English by default, with Chinese as the second language. Switch in **Settings → Display & refresh → Language / 语言** (also at the top of **Me → Settings**); VeraHome restarts to apply it.
 - **Shakespeare's sonnets** — in English mode the boot screen and the home "Daily poem" card show Shakespeare's sonnets (Chinese mode keeps the classical Chinese poems).
 - **Kobo books in Android** — your Kobo `books/` folder appears in Android as `KoboLibrary` ("Kobo library" in the launcher) and the Kobo's built-in fonts as `KoboFonts`.
 - **Safe self-updating upgrades** — the offline updater runs from a private copy, and upgrade packages ship it as `localupdate.sh.new`, so an older installed updater never overwrites itself mid-run.
@@ -135,7 +135,8 @@ Download from this repository's **[Releases](https://github.com/relabnz/Veradroi
 - **Brightness / colour temperature**: swipe up/down along the left or right edge of the screen.
 - **Power button**: short press to sleep (deep standby), press again to wake.
 - **Pull-down panel**: pull down from the top edge of the screen; by default it has Wi-Fi, Transfer, Clear ghosting, Clear background apps and Settings.
-- **Language**: **Settings → Language / 语言** switches between English and 中文.
+- **Language**: **Display & refresh → Language / 语言** (or the top row of **Me → Settings**) switches between English and 中文.
+- **Reading font**: **Display & refresh → System font** offers LXGW WenKai and Noto Serif SC Medium (思源宋体), a book serif chosen for e-ink.
 
 ---
 
