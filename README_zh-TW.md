@@ -69,7 +69,7 @@ VeraDroid 讓 Android 7.1.1（32 位元 ARMv7）以**容器方式**執行在 Kob
   - 沿左右邊緣上下滑動，無段調整亮度與色溫（直接寫入 `mxc_msp430` / `lm3630a` sysfs）；
   - 從底部邊緣上滑直接返回、從頂部邊緣下拉快捷面板、雙指手勢、四角長按（預設長按左下角 2 秒返回 Kobo）。
 - **低記憶體與深度省電**：
-  - `256 MB` ZRAM + `vdsqueeze` 冷頁面預先壓縮 + 背景以 `speed-profile` / `speed` AOT 預先編譯 App；
+  - `512 MB` ZRAM（Libra Colour；Libra 2 為 `256 MB`）、1 GB 低記憶體回收門檻 + `vdsqueeze` 冷頁面預先壓縮 + 背景以 `speed-profile` / `speed` AOT 預先編譯 App；
   - 真正的 `mem` 深度休眠；閱讀靜止 15 秒後自動啟用 Wi-Fi LPS 省電、閒置時溫和限制 CPU 時脈、無操作時自動關閉前光；
   - 喚醒後自動恢復前光亮度與 Wi-Fi（含模組堆疊自我修復）。
 - **VeraHome 桌面**：

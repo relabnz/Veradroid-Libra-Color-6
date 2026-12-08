@@ -479,17 +479,34 @@ weread_boot_prefetch() {
 # Low-memory models (< 700 MB: PW5 / KT5 / KT6 / older): ActivityManager picks lmkd kill thresholds by "memory + screen size",
 # and the Kindle's large screen put it in the large-phone tier: even the foreground app is killed when file cache drops below 72 MB. On 512 MB Kindles WeRead (e-ink edition)
 # was killed every 12 s and restarted endlessly (measured on KT5 emulator). After boot, vdlmk lowers the thresholds (unit: pages = 4 KB):
-# foreground 8 MB, visible 12 MB, perceptible 16 MB, backup 20 MB, cached 24-32 MB. PW6 with 957 MB is unchanged.
+# foreground 8 MB, visible 12 MB, perceptible 16 MB, backup 20 MB, cached 24-32 MB.
+# 1 GB models set LMK_MINFREE in their model file (Libra Colour: 24-96 MB, see models/libracolour.conf);
+# without it they keep Android's stock table. LMK_MINFREE=stock also keeps the stock table.
+lmk_targets() {
+    case "${LMK_MINFREE:-}" in
+        stock|off|0) return 1 ;;
+        '')
+            mt=$(awk '/^MemTotal:/{print $2}' /proc/meminfo)
+            [ -n "$mt" ] && [ "$mt" -lt 700000 ] || return 1
+            echo "2048:0 3072:100 4096:200 5120:300 6144:900 8192:906" ;;
+        *)
+            lt_n=0
+            for lt_p in $LMK_MINFREE; do
+                case "$lt_p" in *[!0-9:-]*|:*|*:|*:*:*) return 1 ;; *:*) ;; *) return 1 ;; esac
+                lt_n=$((lt_n + 1))
+            done
+            [ $lt_n -ge 1 ] && [ $lt_n -le 6 ] || return 1
+            echo "$LMK_MINFREE" ;;
+    esac
+}
 lmk_tune() {
-    mt=$(awk '/^MemTotal:/{print $2}' /proc/meminfo)
-    [ -n "$mt" ] && [ "$mt" -lt 700000 ] || return 0
+    lt_t=$(lmk_targets) || return 0
     lmk_kernel_tune 2>/dev/null || true
     [ -x "$VD/bin/vdlmk" ] || { t "lmk: vdlmk missing"; return 0; }
     s=/proc/$P/root/dev/socket/lmkd
     i=0; while [ ! -S "$s" ] && [ $i -lt 30 ]; do sleep 1; i=$((i + 1)); done
     if [ -S "$s" ]; then
-        "$VD/bin/vdlmk" "$s" 2048:0 3072:100 4096:200 5120:300 6144:900 8192:906 >>$LOG 2>&1 \
-            && t "lmk: lmkd thresholds set" || t "lmk: vdlmk failed"
+        "$VD/bin/vdlmk" "$s" $lt_t >>$LOG 2>&1             && t "lmk: lmkd thresholds set ($lt_t)" || t "lmk: vdlmk failed"
     else
         t "lmk: lmkd socket missing, kernel minfree only"
     fi

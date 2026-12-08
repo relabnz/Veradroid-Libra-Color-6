@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Memory, zram, ART heap, VM tuning, readahead, and loop page-cache deduplication for Kobo (512 MB RAM).
+# Memory, zram, ART heap, VM tuning, readahead, and loop page-cache deduplication for Kobo (512 MB / 1 GB RAM; per-model values in models/*.conf).
 
 overcommit_on() {
     [ -f "$W/overcommit.state" ] || cat /proc/sys/vm/overcommit_memory > "$W/overcommit.state"
@@ -66,6 +66,17 @@ zram_on() {
     [ "${ZRAM_MB:-256}" -gt 0 ] || return 0
     zm=${ZRAM_MAX_MB:-256}
     [ "$ZRAM_MB" -gt "$zm" ] && ZRAM_MB=$zm
+    # zram0 is left active when Android exits, so a size change (e.g. an update from 256 to 512 MB) would otherwise
+    # wait for a Kobo reboot. Android is not running yet here, so the swap is nearly empty: swap it off and rebuild it.
+    # Skip if more than 64 MB is in use (swapoff would have to page it all back in).
+    if grep -q '^/dev/zram0 ' /proc/swaps && [ "$(cat "$Z/disksize" 2>/dev/null)" != $((ZRAM_MB * 1048576)) ]; then
+        zu=$(awk '$1 == "/dev/zram0" {print int($4 / 1024)}' /proc/swaps)
+        if [ "${zu:-999}" -le 64 ] && swapoff /dev/zram0 2>/dev/null; then
+            t "zram: resizing $(( $(cat "$Z/disksize") / 1048576 ))MB -> ${ZRAM_MB}MB (${zu}MB was in use)"
+        else
+            t "zram: active at $(( $(cat "$Z/disksize" 2>/dev/null || echo 0) / 1048576 ))MB with ${zu:-?}MB in use, keeping it until the next reboot"
+        fi
+    fi
     if ! grep -q '^/dev/zram0 ' /proc/swaps; then
         [ "$(cat "$Z/disksize" 2>/dev/null)" != 0 ] && echo 1 > "$Z/reset" 2>/dev/null || true
         # Compression algorithm: prefer lz4 (noticeably less CPU at similar ratio), chosen only from the algorithms the kernel lists
