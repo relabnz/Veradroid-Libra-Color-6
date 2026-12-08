@@ -26,7 +26,7 @@ VeraDroid 讓 Android 7.1.1（32 位元 ARMv7）以**容器方式**執行在 Kob
   - `SLEEP_KEEP_WIFI=0`（新增，預設）：Wi-Fi 開啟時也使用 `mem` 深度休眠，而不是 `freeze`；喚醒後 Wi-Fi 會重新供電並自動重新連線。設為 `SLEEP_KEEP_WIFI=1` 可恢復 v1.1.1 的行為（休眠時保持 Wi-Fi 連線，待機耗電較高）。
   - `IDLE_CAP_MS=60000`：60 秒無操作後把 CPU 限制在 1.5 GHz（`IDLE_CAP_KHZ=1500000`）。
   - 減少診斷記錄（`models/libracolour.conf` 中的 `DIAG_*` 間隔）。
-- **預設英文的雙語介面** —— 桌面、設定和 Kobo 端的提示（啟動畫面、進度、NickelMenu / KOReader 輸出）預設為英文，中文為第二語言。在 **Settings → Language / 语言** 中切換，VeraHome 會重新啟動以套用。
+- **預設英文的雙語介面** —— 桌面、設定和 Kobo 端的提示（啟動畫面、進度、NickelMenu / KOReader 輸出）預設為英文，中文為第二語言。在 **Settings → Display & refresh → Language / 语言**（或 **Me → Settings** 最上面一列）中切換，VeraHome 會重新啟動以套用。
 - **在 Android 裡讀 Kobo 的書** —— Kobo 的 `books/` 資料夾在 Android 裡是 `KoboLibrary`（桌面中稱為「Kobo library（Kobo 书库）」），Kobo 內建字型是 `KoboFonts`。
 - **莎士比亞十四行詩** —— 英文模式下，啟動畫面與首頁「每日詩詞」卡片會顯示莎士比亞十四行詩（中文模式仍為古典詩詞）。
 - **安全的自我更新升級** —— 離線升級程式會從私有副本執行，升級套件則以 `localupdate.sh.new` 的形式附上新版升級程式，舊版升級程式不會在執行途中覆寫自己。
@@ -137,7 +137,8 @@ Libra Colour 的硬體差異、改造重點與已知限制請見：[`docs/kobo-l
 - **無段調光 / 色溫**：沿螢幕左右邊緣上下滑動。
 - **電源鍵**：短按進入休眠（深度待機），再按一次喚醒。
 - **下拉面板**：從螢幕頂部邊緣向下拉出，預設包含 Wi-Fi、Transfer（传输）、清除殘影、清除背景 App 與設定。
-- **介面語言**：在 **Settings → Language / 语言** 切換英文與中文。
+- **介面語言**：在 **Display & refresh → Language / 语言**（或 **Me → Settings** 最上面一列）切換英文與中文。
+- **閱讀字型**：**Display & refresh → System font** 可選霞鶩文楷與思源宋體 Medium（Noto Serif SC），後者適合電子紙閱讀。
 
 ---
 
