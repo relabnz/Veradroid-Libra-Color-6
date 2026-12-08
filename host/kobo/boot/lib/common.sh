@@ -11,9 +11,12 @@ X=$W/kfb
 FZ=$W/freezer/vd
 LOG=$VD/logs/veradroid.log
 FB=/sys/class/graphics/fb0
-# Kobo books folder, shared into Android as /sdcard/KindleLibrary ("Kobo library" in the launcher).
+# Kobo books folder, shared into Android as /sdcard/KoboLibrary ("Kobo library" in the launcher).
+# (Kindle builds use KindleLibrary / KindleFonts; the launcher picks whichever the host created.)
 DOCS_DIR=/mnt/onboard/books
-KLIB_MP=/kindle_library
+KLIB_MP=/kobo_library
+KLIB_NAME=KoboLibrary
+KFONTS_NAME=KoboFonts
 # KOReader's WeRead downloads, shared read-only as /sdcard/KOReader WeRead.
 WR_DIR=/mnt/onboard/.adds/koreader/weread/cache
 WR_MP=/koreader_weread
@@ -242,7 +245,13 @@ mounts_under_ns() {
     return 1
 }
 
-klib_link() { share_link "$1" KindleLibrary "$KLIB_MP"; }
+klib_link() {
+    share_link "$1" "$KLIB_NAME" "$KLIB_MP" || return 1
+    # Before 1.2.1 the Kobo folders kept their Kindle names: drop the old link / empty mount point
+    [ -L "$1/media/0/KindleLibrary" ] && rm -f "$1/media/0/KindleLibrary"
+    [ -d "$1/media/0/KindleFonts" ] && ! mounts_under "$1/media/0/KindleFonts" 1 && rmdir "$1/media/0/KindleFonts" 2>/dev/null
+    return 0
+}
 
 # share_link <data dir> <name> <mount point>: make /data/media/0/<name> a symlink to a mount point outside /data/media/0.
 share_link() {

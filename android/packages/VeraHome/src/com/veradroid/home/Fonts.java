@@ -16,7 +16,7 @@ import java.io.File;
  * - Blocks style: UI weight (Display & refresh → UI font weight, key ui_weight: 0 regular / 1 medium / 2 bold, default 2).
  *   Medium / bold use real bold glyphs, not thin glyphs stroked thicker: Latin and digits use Kobo's built-in Amazon Ember (Medium / Bold / Heavy),
  *   Chinese uses Kobo's built-in STHeiti (STHeitiMedium / STHeitiBold). These fonts are only read from the device at runtime
- *   (the host mounts /usr/java/lib/fonts read-only at /data/media/0/KindleFonts); they are not copied into the image or the repo.
+ *   (the host mounts the device font folder read-only at /data/media/0/KoboFonts, KindleFonts on Kindle); they are not copied into the image or the repo.
  *   Without these fonts on the device it falls back to the system Roboto Bold + DroidSansFallback (Chinese in synthetic bold).
  *
  * Typefaces are all cached: every TextView used to parse the 18 MB Kai font again, and the UI visibly stuttered. Font files are mmapped and don't use the Java heap.
@@ -26,7 +26,8 @@ final class Fonts {
 
     static final String WEIGHT_KEY = "ui_weight";
     static final String[] WEIGHT_L = L.a(new String[] { "Regular", "Medium", "Bold" }, new String[] { "常规", "中粗", "粗" });
-    static final String KINDLE = "/data/media/0/KindleFonts/";
+    /** The device's built-in fonts (KoboFonts on Kobo, KindleFonts on Kindle), mounted read-only by the host. */
+    static final String KINDLE = "/data/media/0/" + Transfer.FONTS_NAME + "/";
 
     /** 0 regular, 1 medium, 2 bold (default). Only applies in Blocks style when no system font is chosen. */
     static int weight(Context c) {
@@ -53,6 +54,8 @@ final class Fonts {
         try {
             sp = Store.prefs(c, "home");
             p = sp.getString("system_font_path", "");
+            // Kobo folders were called KindleFonts before 1.2.1
+            if (p != null && Transfer.KOBO_NAMES && p.startsWith("/data/media/0/KindleFonts/")) p = KINDLE + p.substring("/data/media/0/KindleFonts/".length());
             blocks = Blocks.on(c);
             w = weight(c);
         } catch (Throwable ignored) { }

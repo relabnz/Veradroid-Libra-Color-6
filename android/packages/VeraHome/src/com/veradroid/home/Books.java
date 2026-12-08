@@ -202,7 +202,8 @@ final class Books {
         out.add(new Font(L.s("System default", "系统默认"), null));
         addFont(out, "/system/fonts/DroidSansFallback.ttf", L.s("System Heiti", "系统黑体"));
         addFont(out, "/system/fonts/DroidSansMono.ttf", L.s("Monospace", "等宽"));
-        for (String dir : new String[] { "/data/media/0/KindleFonts", "/data/media/0/Fonts" }) {
+        String builtin = Fonts.KINDLE.substring(0, Fonts.KINDLE.length() - 1);
+        for (String dir : new String[] { builtin, "/data/media/0/Fonts" }) {
             File[] fs = new File(dir).listFiles();
             if (fs == null) continue;
             for (File f : fs) {
@@ -211,7 +212,7 @@ final class Books {
                 // Kobo's built-in fonts are dozens of files (all weights, many scripts): pick only the common ones.
                 // Fonts the user imported (Fonts, uploaded via the Transfer web page) are all listed -- this used to
                 // apply the same filter, so imported fonts without song / heiti / kai in the file name were missing from "System font".
-                if (dir.endsWith("/KindleFonts") && !wanted(n)) continue;
+                if (dir.equals(builtin) && !wanted(n)) continue;
                 if (f.length() < 1024) continue;   // Empty file / incomplete upload
                 String label = FontMeta.of(f);                 // Prefer the font's internal name
                 if (label == null) label = label(f.getName()); // Fall back to the file name if unreadable

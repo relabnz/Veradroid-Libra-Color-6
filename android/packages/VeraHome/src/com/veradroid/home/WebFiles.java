@@ -108,7 +108,7 @@ final class WebFiles {
 
     private static boolean specialRootEntry(String which, File dir, String name) {
         return !"kindle".equals(which) && dir.equals(WebAdmin.rootDir(which))
-            && (name.equals("KindleLibrary") || name.equals("KindleFonts") || name.equals("Fonts"));
+            && Transfer.sharedRoot(name);
     }
 
     private JSONObject move(JSONObject b) throws Exception {

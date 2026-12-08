@@ -142,7 +142,7 @@ sysfont_host() {
     case "${1%/*}" in
         /data/media/0/Fonts|/sdcard/Fonts|/storage/emulated/0/Fonts) echo "$VD/fonts/$sf_n" ;;
         "$VD/fonts") echo "$VD/fonts/$sf_n" ;;   # The host path written directly is accepted too
-        /data/media/0/KindleFonts|/sdcard/KindleFonts|/storage/emulated/0/KindleFonts) echo "/usr/local/Trolltech/QtEmbedded-4.6.2-arm/lib/fonts/$sf_n" ;;
+        /data/media/0/KoboFonts|/sdcard/KoboFonts|/storage/emulated/0/KoboFonts|/data/media/0/KindleFonts|/sdcard/KindleFonts|/storage/emulated/0/KindleFonts) echo "/usr/local/Trolltech/QtEmbedded-4.6.2-arm/lib/fonts/$sf_n" ;;
         /system/fonts) echo "$R/system/fonts/$sf_n" ;;
         *) return 1 ;;
     esac
@@ -534,7 +534,7 @@ run_in_ns() {
     chmod 777 "$R/data/media" "$R/data/media/0" "$R/data/media/0/Books" "$R/data/local/tmp" 2>/dev/null || true
     upload_dir_fix 2>/dev/null || true
 
-    # Bind the Kobo books folder safely outside /data/media/0 (symlinked from KindleLibrary)
+    # Bind the Kobo books folder safely outside /data/media/0 (symlinked from KoboLibrary)
     if [ -d "$DOCS_DIR" ] && [ -d "$R$KLIB_MP" ]; then
         if klib_link "$R/data"; then
             mount --bind "$DOCS_DIR" "$R$KLIB_MP" 2>/dev/null || true
@@ -556,9 +556,9 @@ run_in_ns() {
     fi
 
     # Bind Kobo fonts & user fonts into Android
-    mkdir -p "$R/data/media/0/KindleFonts" "$R/data/media/0/Fonts"
+    mkdir -p "$R/data/media/0/$KFONTS_NAME" "$R/data/media/0/Fonts"
     if [ -d /usr/local/Trolltech/QtEmbedded-4.6.2-arm/lib/fonts ]; then
-        mount --bind /usr/local/Trolltech/QtEmbedded-4.6.2-arm/lib/fonts "$R/data/media/0/KindleFonts" 2>/dev/null || true
+        mount --bind /usr/local/Trolltech/QtEmbedded-4.6.2-arm/lib/fonts "$R/data/media/0/$KFONTS_NAME" 2>/dev/null || true
     fi
     if [ -d "$VD/fonts" ]; then
         mount --bind "$VD/fonts" "$R/data/media/0/Fonts" 2>/dev/null || true
