@@ -17,10 +17,9 @@ public class VeraFileProvider extends ContentProvider {
     @Override public boolean onCreate() { return true; }
 
     /** Canonical path inside shared storage or the device library. The library link (KoboLibrary on Kobo, KindleLibrary on
-     *  Kindle) and "KOReader WeRead" point at bind mounts outside /data, so their files canonicalise there. */
+     *  Kindle) points at a bind mount outside /data, so its files canonicalise there. */
     static boolean allowed(String cp) {
-        return (cp.startsWith("/data/media/0/") || cp.startsWith("/kindle_library/") || cp.startsWith("/kobo_library/")
-            || cp.startsWith("/koreader_weread/")) && !cp.contains("/.");
+        return (cp.startsWith("/data/media/0/") || cp.startsWith("/kindle_library/") || cp.startsWith("/kobo_library/")) && !cp.contains("/.");
     }
 
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {

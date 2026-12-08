@@ -58,17 +58,12 @@ final class Transfer {
     static final String LIB_NAME = KOBO_NAMES ? "KoboLibrary" : "KindleLibrary";
     static final String FONTS_NAME = KOBO_NAMES ? "KoboFonts" : "KindleFonts";
     static final String KINDLE = "/data/media/0/" + LIB_NAME;
-    /** KOReader's WeRead downloads on the Kobo, shared read-only by the host (one folder per book). */
-    static final String WEREAD = "/data/media/0/KOReader WeRead";
 
     /** Folders the host shares into storage: can't be renamed, moved or deleted from the Transfer page. */
     static boolean sharedRoot(String n) {
-        return n.equals(LIB_NAME) || n.equals(FONTS_NAME) || n.equals("Fonts") || n.equals("KOReader WeRead")
+        return n.equals(LIB_NAME) || n.equals(FONTS_NAME) || n.equals("Fonts")
             || n.equals("KindleLibrary") || n.equals("KindleFonts") || n.equals("KoboLibrary") || n.equals("KoboFonts");
     }
-
-    /** On the Kobo partition (listed in the background, can be slow). */
-    static boolean onKobo(String p) { return p.startsWith(KINDLE) || p.startsWith(WEREAD); }
     static final String TMP = "/data/media/0/.upload";   // staging for apk / downloads (/data/local/tmp is not writable for the system uid)
 
     /** Our own staging folder: always writable for us, whatever happened to the shared storage. The host installs as root and can read it. */

@@ -27,7 +27,7 @@ VeraDroid 讓 Android 7.1.1（32 位元 ARMv7）以**容器方式**執行在 Kob
   - `IDLE_CAP_MS=60000`：60 秒無操作後把 CPU 限制在 1.5 GHz（`IDLE_CAP_KHZ=1500000`）。
   - 減少診斷記錄（`models/libracolour.conf` 中的 `DIAG_*` 間隔）。
 - **預設英文的雙語介面** —— 桌面、設定和 Kobo 端的提示（啟動畫面、進度、NickelMenu / KOReader 輸出）預設為英文，中文為第二語言。在 **Settings → Language / 语言** 中切換，VeraHome 會重新啟動以套用。
-- **在 Android 裡讀 Kobo 的書** —— Kobo 的 `books/` 資料夾在 Android 裡是 `KoboLibrary`（桌面中稱為「Kobo library（Kobo 书库）」），Kobo 內建字型是 `KoboFonts`，KOReader 微信讀書外掛下載的書是 `KOReader WeRead`（唯讀）。
+- **在 Android 裡讀 Kobo 的書** —— Kobo 的 `books/` 資料夾在 Android 裡是 `KoboLibrary`（桌面中稱為「Kobo library（Kobo 书库）」），Kobo 內建字型是 `KoboFonts`。
 - **莎士比亞十四行詩** —— 英文模式下，啟動畫面與首頁「每日詩詞」卡片會顯示莎士比亞十四行詩（中文模式仍為古典詩詞）。
 - **安全的自我更新升級** —— 離線升級程式會從私有副本執行，升級套件則以 `localupdate.sh.new` 的形式附上新版升級程式，舊版升級程式不會在執行途中覆寫自己。
 

@@ -433,7 +433,6 @@ final class WebAdmin {
         String rel = relOf(which, dir);
         if (!"kindle".equals(which)) {
             if (rel.equals(Transfer.FONTS_NAME) || rel.startsWith(Transfer.FONTS_NAME + "/")) return L.s("Kobo built-in fonts, read-only", "Kobo 自带字体，只读");
-            if (rel.equals("KOReader WeRead") || rel.startsWith("KOReader WeRead/")) return L.s("KOReader's WeRead downloads, read-only", "KOReader 微信读书下载，只读");
             if (rel.equals(Transfer.LIB_NAME) || rel.startsWith(Transfer.LIB_NAME + "/")) return L.s("Manage the Kobo library under \"Kobo library\"", "Kobo 书库请在“Kobo 书库”里管理");
             return null;
         }
