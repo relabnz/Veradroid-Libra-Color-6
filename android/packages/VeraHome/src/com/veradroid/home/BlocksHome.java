@@ -1319,8 +1319,18 @@ final class BlocksHome {
         // device and settings
         content.addView(section(L.s("Settings", "设置")), Blocks.gap(a, 12));
         LinearLayout list = Blocks.group(a, null);
+        // Language / 语言: always labelled in both languages so it can be found whichever one is active
+        addMeRow(list, Icons.Kind.FONT, Palette.PLUM, "Language / 语言", L.s("English · 中文 — now: ", "English · 中文 — 当前：") + L.name(L.code()), new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                final String[] codes = { L.EN, L.ZH };
+                new VeraDialog.Builder(a).title("Language / 语言").selected(L.zh() ? 1 : 0)
+                    .items(new String[] { L.name(L.EN), L.name(L.ZH) }, new VeraDialog.OnPick() {
+                        @Override public void onPick(int w) { L.set(a, codes[w]); }
+                    }).negative(L.s("Cancel", "取消"), null).show();
+            }
+        });
         String[][] rows = {
-            { L.s("Display & refresh", "显示与刷新"), L.s("Refresh · Contrast · System font", "刷新 · 对比度 · 系统字体") },
+            { L.s("Display & refresh", "显示与刷新"), L.s("Language · Refresh · Contrast · System font", "语言 · 刷新 · 对比度 · 系统字体") },
             { L.s("Gestures & buttons", "手势与按键"), L.s("Page keys · Bottom-edge swipe · Rotation", "翻页键 · 底边上滑 · 屏幕旋转") },
             { L.s("Power & sleep", "电源与睡眠"), L.s("Auto sleep · Front light timeout · Background apps · Date & time", "自动休眠 · 前光超时 · 后台应用 · 时间日期") },
             { L.s("Network & storage", "网络与存储"), BluetoothActivity.supported() ? L.s("Wi-Fi · Bluetooth · DNS · Transfer · Storage", "Wi-Fi · 蓝牙 · DNS · 传书 · 存储空间") : L.s("Wi-Fi · DNS · Transfer · Storage", "Wi-Fi · DNS · 传书 · 存储空间") },

@@ -401,6 +401,22 @@ audit_stage() {
     echo "  PASS  $label privacy & hygiene audit clean!"
 }
 
+# Noto Serif SC Medium (思源宋体, SIL OFL 1.1): book serif with Latin + Chinese, slightly heavier than
+# Regular for e-ink contrast. Fetched at build time and pinned by SHA-256; skipped if it can't be fetched.
+NOTO_SERIF_URL=https://github.com/notofonts/noto-cjk/raw/main/Serif/SubsetOTF/SC/NotoSerifSC-Medium.otf
+NOTO_SERIF_SHA=e4e9beb5aaeb951e101aa8f122e2a6801ea9e48ac9f9b6bdfeef2436b55bc8ee
+NOTO_LICENSE_URL=https://github.com/notofonts/noto-cjk/raw/main/Serif/LICENSE
+NOTO_CACHE=${NOTO_CACHE:-$TOP/build/fonts}
+add_noto_serif() {
+    nf=$NOTO_CACHE/NotoSerifSC-Medium.otf
+    mkdir -p "$NOTO_CACHE" "$1"
+    if [ ! -f "$nf" ] || [ "$(sha256sum "$nf" | cut -d' ' -f1)" != "$NOTO_SERIF_SHA" ]; then
+        curl -fsSL --retry 3 -o "$nf.part" "$NOTO_SERIF_URL" && curl -fsSL --retry 3 -o "$NOTO_CACHE/NotoSerifSC-OFL.txt" "$NOTO_LICENSE_URL"             && mv -f "$nf.part" "$nf" || { rm -f "$nf.part"; echo "  WARN  Noto Serif SC not fetched, package ships without it"; return 0; }
+    fi
+    [ "$(sha256sum "$nf" | cut -d' ' -f1)" = "$NOTO_SERIF_SHA" ] || { echo "  WARN  Noto Serif SC checksum mismatch, skipped"; return 0; }
+    cp "$nf" "$NOTO_CACHE/NotoSerifSC-OFL.txt" "$1/"
+}
+
 # ==============================================================================
 # Build 1: FULL package (Fresh Install + safe over existing install)
 # ==============================================================================
@@ -413,6 +429,7 @@ mkdir -p "$FULL_VD/fonts" "$FULL_VD/seed/user0"
 cp "$LEGACY_DIR/rootfs.tar.gz" "$FULL_VD/rootfs.tar.gz"
 [ -f "$LEGACY_DIR/fonts/LXGWWenKai-Regular.ttf" ] && cp "$LEGACY_DIR/fonts/LXGWWenKai-Regular.ttf" "$FULL_VD/fonts/"
 [ -f "$LEGACY_DIR/fonts/OFL.txt" ] && cp "$LEGACY_DIR/fonts/OFL.txt" "$FULL_VD/fonts/"
+add_noto_serif "$FULL_VD/fonts"
 
 # Copy and scrub clean user0 seed (strip WeRead stubs & static android_id; init-sysimg.sh generates fresh random ID)
 cp "$LEGACY_DIR/user0.xml" "$FULL_VD/seed/user0.xml"
@@ -441,6 +458,8 @@ audit_stage "$FULL_STAGE" "FULL"
 echo "=== [3/5] Staging UPGRADE package (Incremental Upgrade) ==="
 UPG_STAGE=$WORK/upgrade
 stage_common "$UPG_STAGE" "upgrade"
+# New fonts only: localupdate.sh copies a font into fonts/ when it isn't there yet
+add_noto_serif "$UPG_STAGE/.adds/${PKG_NAME}/fonts"
 # Ship the updater as localupdate.sh.new: an older installed updater copies boot/ over itself while running
 # (sh reads scripts in chunks) and would stop half-way. boot/veradroid.sh swaps it in by rename at the next start.
 mv "$UPG_STAGE/.adds/${PKG_NAME}/boot/lib/localupdate.sh" "$UPG_STAGE/.adds/${PKG_NAME}/boot/lib/localupdate.sh.new"
