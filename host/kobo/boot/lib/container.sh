@@ -465,7 +465,7 @@ binder_repair() {
 run_in_ns() {
     TOUCH=$1 KEYS=$2 PTKEYS=$3
     mount --make-rprivate / 2>/dev/null || true
-    mkdir -p "$R$KLIB_MP" "$R$WR_MP" 2>/dev/null || true
+    mkdir -p "$R$KLIB_MP" 2>/dev/null || true
     mount --bind "$R" "$R" || exit 1
     # NOTE: Do NOT call `mount -o remount,ro,bind "$R"` with Kobo BusyBox mount:
     # BusyBox drops MS_BIND on remount and turns the entire veradroid-sys.img ext4 superblock read-only!
@@ -541,19 +541,8 @@ run_in_ns() {
         fi
     fi
 
-    # KOReader's WeRead downloads, read-only: KOReader keeps its reading progress next to them.
-    # Not shared at all if the mount cannot be made read-only.
-    if [ -d "$WR_DIR" ] && [ -d "$R$WR_MP" ] && share_link "$R/data" "$WR_LINK" "$WR_MP"; then
-        if mount --bind "$WR_DIR" "$R$WR_MP" 2>/dev/null; then
-            if ro_bind "$R$WR_MP"; then
-                t "weread share: $WR_DIR read-only at $WR_MP"
-            else
-                umount "$R$WR_MP" 2>/dev/null || umount -l "$R$WR_MP" 2>/dev/null || true
-                rm -f "$R/data/media/0/$WR_LINK"
-                t "weread share: could not make it read-only, not shared"
-            fi
-        fi
-    fi
+    # 1.2.0 test builds shared KOReader's WeRead downloads as "KOReader WeRead": drop the leftover link
+    [ -L "$R/data/media/0/KOReader WeRead" ] && rm -f "$R/data/media/0/KOReader WeRead"
 
     # Bind Kobo fonts & user fonts into Android
     mkdir -p "$R/data/media/0/KindleFonts" "$R/data/media/0/Fonts"

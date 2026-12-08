@@ -53,11 +53,6 @@ final class Transfer {
     static final int[] PORTS = { PORT, 8081, 8090 };
     static final String BOOKS = "/data/media/0/Books";
     static final String KINDLE = "/data/media/0/KindleLibrary";
-    /** KOReader's WeRead downloads on the Kobo, shared read-only by the host (one folder per book). */
-    static final String WEREAD = "/data/media/0/KOReader WeRead";
-
-    /** On the Kobo partition (listed in the background, can be slow). */
-    static boolean onKobo(String p) { return p.startsWith(KINDLE) || p.startsWith(WEREAD); }
     static final String TMP = "/data/media/0/.upload";   // staging for apk / downloads (/data/local/tmp is not writable for the system uid)
 
     /** Our own staging folder: always writable for us, whatever happened to the shared storage. The host installs as root and can read it. */
