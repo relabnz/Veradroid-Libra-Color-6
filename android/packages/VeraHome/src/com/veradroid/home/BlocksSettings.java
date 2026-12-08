@@ -191,6 +191,11 @@ final class BlocksSettings {
         LinearLayout c = content();
         final Map<String, String> st = HostLink.kv(HostLink.CTL + "status");
         final Map<String, String> cfg = HostLink.kv(HostLink.KFB + "settings");
+        // Language / 语言: labelled in both languages so it can be found whichever one is active; VeraHome restarts to apply it
+        LinearLayout lg = group(c, "Language / 语言");
+        final String[] langs = { L.EN, L.ZH };
+        add(lg, Blocks.row(a, "Language / 语言", "English · 中文", new Blocks.Stepper(a, new String[] { L.name(L.EN), L.name(L.ZH) }, L.zh() ? 1 : 0, new Blocks.Stepper.Listener() {
+            @Override public void onStep(int i) { L.set(a, langs[i]); } })));
         LinearLayout g = group(c, L.s("Refresh & quality", "刷新与画质"));
         int sm = Math.max(0, Math.min(3, HostLink.num(cfg, "KFB_SMOOTH", 0)));
         LinearLayout smRow = new LinearLayout(a);

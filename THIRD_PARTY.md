@@ -17,6 +17,7 @@ Entries marked "unconfirmed" are information the maintainers have not verified y
 | AOSP | android-7.1.1_r61 | mainly Apache-2.0, plus various others | `rootfs.tar.gz`, `libandroid_runtime.so` | build output (with this project's patches) |
 | Mozilla root certificates | version at build time | MPL-2.0 | added to the rootfs at `/system/etc/security/cacerts` | data files |
 | LXGW WenKai | 1.510 | SIL OFL 1.1 | `fonts/LXGWWenKai-Regular.ttf` (downloaded from upstream at build time) | font file, unmodified |
+| Noto Serif SC Medium (思源宋体) | 2.003 | SIL OFL 1.1 | `fonts/NotoSerifSC-Medium.otf` (downloaded from upstream at build time, SHA-256 pinned) | font file, unmodified |
 | pinyin-data, phrase-pinyin-data, jieba word frequencies | version at build time | MIT | `android/packages/VeraIME/assets/pinyin.tsv` | extracted data |
 | Dropbear SSH | 2026.92 (KOReader build) | MIT-style (with a few other permissive licences) | separately released SSH debugging package | prebuilt binary |
 | e2fsprogs (e2fsck, resize2fs) | 1.47.1 | GPL-2.0-only (library parts LGPL-2.1 / BSD / MIT) | `bin/e2fsck`, `bin/resize2fs` (resizing the system image) | static build of the official source tarball, unmodified; build script `tools/cross/build-e2fs.sh` |
@@ -68,6 +69,12 @@ glibc source is available from Ubuntu's source packages (`apt-get source glibc` 
 
 - Upstream: https://github.com/lxgw/LxgwWenKai ; the font's name table states version 1.510 (2025-01-16). It is based on Klee One (also OFL 1.1).
 - Licence text: `fonts/OFL.txt` (`fonts/OFL.txt` in the package). The font is unmodified and distributed together with the licence text as the OFL requires; this repository does not contain the font file itself, it is downloaded from upstream at build time.
+
+### Noto Serif SC (SIL OFL 1.1)
+
+- Upstream: https://github.com/notofonts/noto-cjk (`Serif/SubsetOTF/SC/NotoSerifSC-Medium.otf`); the font's name table states Version 2.003. Same design as Adobe's Source Han Serif SC.
+- Chosen as an e-ink reading font: a book serif covering Latin and Chinese, in Medium weight for better contrast than Regular on e-ink.
+- Licence text: `fonts/NotoSerifSC-OFL.txt` in the package. The font is unmodified; this repository does not contain the font file, `tools/kobo/build-release.sh` downloads it and checks its SHA-256.
 
 ### VeraIME pinyin data (MIT)
 
