@@ -67,7 +67,7 @@ This repository, [relabnz/Veradroid-Libra-Color-6](https://github.com/relabnz/Ve
   - Stepless brightness and colour temperature by swiping up/down along the left/right edges (writing `mxc_msp430` / `lm3630a` sysfs directly);
   - Swipe up from the bottom edge to go back, pull down from the top edge for the quick panel, two-finger gestures, corner long-press (by default a 2-second long-press in the bottom-left corner returns to Kobo).
 - **Low memory use and deep power saving**:
-  - `256 MB` ZRAM + `vdsqueeze` cold-page pre-squeeze + background `speed-profile` / `speed` AOT compilation of apps;
+  - `512 MB` ZRAM (Libra Colour; `256 MB` on Libra 2), 1 GB low-memory kill thresholds + `vdsqueeze` cold-page pre-squeeze + background `speed-profile` / `speed` AOT compilation of apps;
   - True `mem` deep sleep; automatic Wi-Fi LPS power saving after 15 s of idle reading, gentle CPU capping when idle, automatic front-light off when idle;
   - Front-light brightness and Wi-Fi restored automatically after wake (including module stack self-healing).
 - **VeraHome launcher**:
