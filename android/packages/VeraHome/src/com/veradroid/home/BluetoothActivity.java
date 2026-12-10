@@ -24,12 +24,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Bluetooth page turner: scan, pair, connect, unpair, and choose which key the page-turn buttons send.
- * The Bluetooth chip and stack belong to Kobo (com.lab126.btfd); Android has no Bluetooth service (BluetoothAdapter finds nothing),
- * so this is only a UI: commands go to the host via the FIFO ("bt scan" / "bt bond MAC" …, see host/boot/lib/bt.sh),
- *   ctl/bt.list    name\tMAC\tpaired\tconnected, one per line (rewritten every 3 s while the host scans)
+ * Bluetooth page turner: scan, pair, connect, unpair, make the Kobo visible, choose how each device is used and which key the
+ * page-turn buttons send. The Bluetooth chip and stack belong to the host (Kindle: com.lab126.btfd; Kobo: BlueZ / bluetoothctl);
+ * Android has no Bluetooth service (BluetoothAdapter finds nothing), so this is only a UI: commands go to the host via the FIFO
+ * ("bt scan" / "bt bond MAC" / "bt visible" / "bt mode MAC pt|kbd|auto" / "bt exitreboot auto|0" …, see host/&#42;/boot/lib/bt.sh),
+ *   ctl/bt.list    name\tMAC\tpaired\tconnected[\tuse pt|kbd|auto\tkind now pt|kbd], one per line (rewritten every 3 s while scanning)
  *   ctl/bt.result  current operation: state=running|done, op, mac, ok, error, secs
- *   ctl/status     btsupported, bton, bt (key bridge running), btdev, btmap, btswap, btbridge
+ *   ctl/status     btsupported, bton, bt (key bridge running), btdev, btmap, btswap, btbridge, btexitreboot (Kobo)
  * No polling: inotify waits for the files to be replaced. The list is rebuilt as a whole (one frame) only when its content changed.
  */
 public class BluetoothActivity extends Activity {
@@ -39,9 +40,9 @@ public class BluetoothActivity extends Activity {
 
     private final Handler handler = new Handler();
     private LinearLayout list;
-    private TextView status, power, bridge;
-    private View powerBtn, bridgeBtn;
-    private Seg map, swap;
+    private TextView status, power, bridge, exitLabel, exitHint;
+    private View powerBtn, bridgeBtn, visibleRow;
+    private Seg map, swap, exitSeg;
     private CtlWatch.Listener watch;
     private String lastList = null, lastStatus = null, lastResult = null;
     private boolean busy;              // the host is running a Bluetooth operation
@@ -106,6 +107,21 @@ public class BluetoothActivity extends Activity {
         pr.addView(powerBtn);
         root.addView(pr);
 
+        // Kobo: make the Kobo visible for devices that pair from their own side (a watch or phone app that lists hosts)
+        LinearLayout vr = new LinearLayout(this);
+        vr.setOrientation(LinearLayout.HORIZONTAL); vr.setGravity(Gravity.CENTER_VERTICAL);
+        vr.setPadding(0, dp(2), 0, dp(4));
+        vr.addView(Ui.text(this, L.s("Pairing from the other device", "从对方设备发起配对"), 15, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        vr.addView(Ui.button(this, L.s("Make Kobo visible (2 min)", "让 Kobo 可被发现（2 分钟）"), 15, false, new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (!"1".equals(HostLink.kv(HostLink.CTL + "status").get("bton"))) { status.setText(L.s("Bluetooth is off: tap \"Turn on Bluetooth\" above first.", "蓝牙没有打开：先点上面的“打开蓝牙”。")); return; }
+                send("visible", null, L.s("The Kobo is visible as \"Kobo\" for 2 minutes: pair it from the other device now…", "Kobo 以“Kobo”的名字可被发现 2 分钟：现在在对方设备上配对…"));
+            }
+        }));
+        visibleRow = vr;
+        vr.setVisibility(HostLink.isKobo() ? View.VISIBLE : View.GONE);
+        root.addView(vr);
+
         status = Ui.text(this, L.s("Reading…", "正在读取…"), 15, false); status.setPadding(0, dp(6), 0, dp(6));
         root.addView(status);
         root.addView(Ui.rule(this, 1, Color.BLACK));
@@ -147,6 +163,32 @@ public class BluetoothActivity extends Activity {
         });
         br.addView(bridgeBtn);
         root.addView(br);
+
+        // Kobo: leaving Android while Bluetooth is on (restarting Nickel then crash-reboots MTK Kobos, koreader#12739)
+        LinearLayout er = new LinearLayout(this);
+        er.setOrientation(LinearLayout.HORIZONTAL); er.setGravity(Gravity.CENTER_VERTICAL);
+        er.setPadding(0, dp(8), 0, 0);
+        exitLabel = Ui.text(this, L.s("Leaving Android with Bluetooth on", "蓝牙开着时离开 Android"), 15, true);
+        er.addView(exitLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        root.addView(er);
+        exitSeg = new Seg(this, L.a(new String[] { "Restart the Kobo (safe)", "Back to Kobo" }, new String[] { "重启 Kobo（稳妥）", "直接回 Kobo" }), 15, new Seg.Listener() {
+            @Override public void onPick(int i) {
+                if (i == 0) { HostLink.cmd("bt exitreboot auto"); return; }
+                exitSeg.select(0);
+                new VeraDialog.Builder(BluetoothActivity.this).title(L.s("Back to Kobo directly?", "直接回 Kobo？"))
+                        .message(L.s("On Kobos with this chip, restarting the Kobo reading screen after Bluetooth was on can crash and reboot the Kobo, and may remove NickelMenu (then copy KoboRoot.tgz into .kobo again). Restarting the Kobo instead avoids that.",
+                            "这款芯片的 Kobo 在蓝牙开过之后重新打开 Kobo 阅读界面可能会崩溃重启，还可能让 NickelMenu 消失（之后要把 KoboRoot.tgz 再放进 .kobo）。改成重启 Kobo 就不会这样。"))
+                        .negative(L.s("Keep restarting", "保持重启"), null)
+                        .positive(L.s("Back to Kobo", "直接回 Kobo"), new Runnable() { @Override public void run() { exitSeg.select(1); HostLink.cmd("bt exitreboot 0"); } })
+                        .show();
+            }
+        });
+        root.addView(exitSeg);
+        exitHint = Ui.text(this, L.s("Only while Kobo's Bluetooth is on; otherwise leaving Android goes straight back to Kobo.", "只在 Kobo 的蓝牙开着时才会这样；蓝牙关着时离开 Android 直接回 Kobo。"), 13, false);
+        exitHint.setPadding(0, dp(4), 0, dp(2));
+        root.addView(exitHint);
+        boolean kobo = HostLink.isKobo();
+        er.setVisibility(kobo ? View.VISIBLE : View.GONE); exitSeg.setVisibility(kobo ? View.VISIBLE : View.GONE); exitHint.setVisibility(kobo ? View.VISIBLE : View.GONE);
 
         setContentView(root);
         w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
@@ -211,6 +253,7 @@ public class BluetoothActivity extends Activity {
         for (int i = 0; i < MAP_V.length; i++) if (MAP_V[i].equals(m)) mi = i;
         map.select(mi);
         swap.select("1".equals(st.get("btswap")) ? 1 : 0);
+        exitSeg.select("0".equals(st.get("btexitreboot")) ? 1 : 0);
         String dev = st.get("btdev"), names = "";
         if (dev != null && dev.length() > 0) {
             for (String d : dev.split(",")) {
@@ -255,7 +298,9 @@ public class BluetoothActivity extends Activity {
             : L.s("Put the page turner in pairing mode (usually hold the power or pair key for a few seconds until the light blinks fast), then tap \"Scan\" at top right.",
                 "让翻页器进入配对模式（多数是长按开关键或配对键几秒，指示灯快闪），再点右上角“扫描”。"));
         for (String[] d : devices) if (!"1".equals(d[2])) list.addView(row(d));
-        hint(L.s("Tap a device to pair / connect; tap a connected device to disconnect; long-press a paired device to unpair.", "点设备：配对 / 连接；点已连接的设备：断开；长按已配对的设备：取消配对。"));
+        if (HostLink.isKobo()) hint(L.s("Samsung Galaxy Watch: open PPT Controller on the watch and tap Connect, then tap \"Scan\" here and tap the watch (accept on the watch if it asks). Use the slideshow arrows or the bezel to turn pages; touchpad mode is not used. If the watch does not show up, tap \"Make Kobo visible\" and connect from the watch.",
+            "三星 Galaxy Watch：在手表上打开 PPT Controller 并点“连接”，然后在这里点“扫描”、点手表（手表上询问时点同意）。用幻灯片的左右箭头或旋转表圈翻页；不使用触控板模式。找不到手表时点“让 Kobo 可被发现”，再从手表上连接。"));
+        hint(L.s("Tap a device to pair / connect; tap a connected device to disconnect; long-press a paired device for \"Use as\" and unpairing.", "点设备：配对 / 连接；点已连接的设备：断开；长按已配对的设备：选择“用作”或取消配对。"));
     }
 
     private boolean blk;
@@ -294,7 +339,11 @@ public class BluetoothActivity extends Activity {
         tn.setSingleLine(true);
         tn.setEllipsize(android.text.TextUtils.TruncateAt.END);
         col.addView(tn);
-        col.addView(Ui.text(this, mac, 13, false));
+        final String use = d.length > 4 ? d[4] : "";
+        String kind = d.length > 5 ? d[5] : "";
+        String how = "pt".equals(use) ? L.s("Page turner", "翻页器") : "kbd".equals(use) ? L.s("Keyboard", "键盘")
+            : !paired || use.length() == 0 ? "" : "kbd".equals(kind) ? L.s("Auto: keyboard", "自动：键盘") : "pt".equals(kind) ? L.s("Auto: page turner", "自动：翻页器") : L.s("Auto", "自动");
+        col.addView(Ui.text(this, how.length() > 0 ? mac + "  ·  " + how : mac, 13, false));
         line.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         line.addView(Ui.text(this, conn ? L.s("Connected", "已连接") : paired ? L.s("Not connected · tap to connect", "未连接 · 点击连接") : L.s("Tap to pair", "点击配对"), 16, conn));
         r.addView(line);
@@ -312,15 +361,32 @@ public class BluetoothActivity extends Activity {
         });
         if (paired) r.setOnLongClickListener(new View.OnLongClickListener() {
             @Override public boolean onLongClick(View v) {
-                new VeraDialog.Builder(BluetoothActivity.this).title(L.s("Unpair", "取消配对"))
-                        .message(L.s("Unpair \"", "取消和“") + name + L.s("\"? To use it again you must pair again (the page turner has to enter pairing mode again).", "”的配对？以后要用得重新配对（翻页器要再进入配对模式）。"))
-                        .negative(L.s("No", "不了"), null)
-                        .positive(L.s("Unpair", "取消配对"), new Runnable() { @Override public void run() { send("unbond " + mac, name, L.s("Unpairing ", "正在取消配对 ") + name + "…"); } })
+                if (use.length() == 0) { unpair(name, mac); return true; }   // older host without "Use as"
+                final String[] vals = { "pt", "kbd", "auto" };
+                int sel = "pt".equals(use) ? 0 : "kbd".equals(use) ? 1 : 2;
+                new VeraDialog.Builder(BluetoothActivity.this).title(name)
+                        .items(L.a(new String[] { "Use as page turner (next / previous only: watch, presenter)", "Use as keyboard (all keys, for typing)", "Automatic (by device type)", "Unpair…" },
+                                new String[] { "用作翻页器（只传下一页 / 上一页：手表、翻页笔）", "用作键盘（所有按键，用来打字）", "自动（按设备类型）", "取消配对…" }), new VeraDialog.OnPick() {
+                            @Override public void onPick(int i) {
+                                if (i == 3) { unpair(name, mac); return; }
+                                HostLink.cmd("bt mode " + mac + " " + vals[i]);
+                                status.setText(name + L.s(": ", "：") + (i == 0 ? L.s("used as a page turner", "用作翻页器") : i == 1 ? L.s("used as a keyboard", "用作键盘") : L.s("automatic", "自动")));
+                            }
+                        }).selected(sel)
+                        .negative(L.s("Cancel", "取消"), null)
                         .show();
                 return true;
             }
         });
         return r;
+    }
+
+    private void unpair(final String name, final String mac) {
+        new VeraDialog.Builder(BluetoothActivity.this).title(L.s("Unpair", "取消配对"))
+                .message(L.s("Unpair \"", "取消和“") + name + L.s("\"? To use it again you must pair again (the page turner has to enter pairing mode again).", "”的配对？以后要用得重新配对（翻页器要再进入配对模式）。"))
+                .negative(L.s("No", "不了"), null)
+                .positive(L.s("Unpair", "取消配对"), new Runnable() { @Override public void run() { send("unbond " + mac, name, L.s("Unpairing ", "正在取消配对 ") + name + "…"); } })
+                .show();
     }
 
     // ---- operations ----
@@ -398,6 +464,13 @@ public class BluetoothActivity extends Activity {
         else if ("connect".equals(op)) msg = ok ? L.s("Connected: ", "已连接：") + name : "notpaired".equals(e) ? L.s("Not paired yet: tap it to pair first.", "还没配对，先点它配对。")
             : L.s("Could not connect ", "没连上 ") + name + L.s(": press a key on the page turner to wake it, then tap again.", "：按一下翻页器的键唤醒它，再点一次。");
         else if ("disconnect".equals(op)) msg = ok ? L.s("Disconnected: ", "已断开：") + name : L.s("Disconnect timed out.", "断开超时。");
+        else if ("visible".equals(op)) {
+            int cnt = HostLink.num(r, "count", 0);
+            String nm = nameOf(r.get("mac"));
+            msg = !ok ? L.s("Could not make the Kobo visible; turn Bluetooth off and on in Kobo's settings and try again.", "没能让 Kobo 可被发现；在 Kobo 设置里把蓝牙关掉再打开后重试。")
+                : cnt > 0 ? L.s("Paired and trusted: ", "已配对并信任：") + nm + L.s(". Open a reading app and try it.", "。打开阅读应用试试。")
+                : L.s("Nothing paired in 2 minutes. On the watch: PPT Controller → Connect, then pick \"Kobo\"; or tap \"Scan\" here instead.", "2 分钟内没有设备配对。手表上：PPT Controller → 连接，再选“Kobo”；或者改在这里点“扫描”。");
+        }
         else if ("unbond".equals(op)) msg = ok ? L.s("Unpaired: ", "已取消配对：") + name : L.s("Unpairing timed out; please try again.", "取消配对超时，请再试一次。");
         else if ("power".equals(op)) msg = ok ? ("1".equals(r.get("on")) ? L.s("Bluetooth is on.", "蓝牙已打开。") : L.s("Bluetooth is off.", "蓝牙已关闭。")) : L.s("Bluetooth on/off did not respond; please try in Kobo's settings.", "蓝牙开关没有响应，请回 Kobo 的设置里试试。");
         else msg = "";
@@ -413,6 +486,7 @@ public class BluetoothActivity extends Activity {
 
     private static String opName(String op) {
         if ("scan".equals(op)) return L.s("Scan", "扫描");
+        if ("visible".equals(op)) return L.s("Visible for pairing", "可被发现");
         if ("bond".equals(op)) return L.s("Pairing", "配对");
         if ("connect".equals(op)) return L.s("Connecting", "连接");
         if ("disconnect".equals(op)) return L.s("Disconnecting", "断开");

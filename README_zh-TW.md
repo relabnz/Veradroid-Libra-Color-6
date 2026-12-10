@@ -27,6 +27,7 @@ VeraDroid 讓 Android 7.1.1（32 位元 ARMv7）以**容器方式**執行在 Kob
   - `IDLE_CAP_MS=60000`：60 秒無操作後把 CPU 限制在 1.5 GHz（`IDLE_CAP_KHZ=1500000`）。
   - 減少診斷記錄（`models/libracolour.conf` 中的 `DIAG_*` 間隔）。
 - **預設英文的雙語介面** —— 桌面、設定和 Kobo 端的提示（啟動畫面、進度、NickelMenu / KOReader 輸出）預設為英文，中文為第二語言。在 **Settings → Display & refresh → Language / 语言**（或 **Me → Settings** 最上面一列）中切換，VeraHome 會重新啟動以套用。
+- **藍牙翻頁器、鍵盤和三星手錶** —— 使用 Kobo 內建的 BlueZ 藍牙堆疊：在 Kobo 設定裡配對，或在 **Me → Settings → Network & storage → Bluetooth page turner** 裡配對，`bin/vdbtkeys` 把按鍵轉給 Android。**執行 PPT Controller 的三星 Galaxy Watch** 可以當翻頁器使用。藍牙開著時離開 Android 會重新啟動 Kobo（此時重新啟動 Nickel 會讓 MTK 的 Kobo 當機）。詳見 [docs/kobo-bluetooth.md](docs/kobo-bluetooth.md)。
 - **在 Android 裡讀 Kobo 的書** —— Kobo 的 `books/` 資料夾在 Android 裡是 `KoboLibrary`（桌面中稱為「Kobo library（Kobo 书库）」），Kobo 內建字型是 `KoboFonts`。
 - **莎士比亞十四行詩** —— 英文模式下，啟動畫面與首頁「每日詩詞」卡片會顯示莎士比亞十四行詩（中文模式仍為古典詩詞）。
 - **安全的自我更新升級** —— 離線升級程式會從私有副本執行，升級套件則以 `localupdate.sh.new` 的形式附上新版升級程式，舊版升級程式不會在執行途中覆寫自己。
@@ -138,6 +139,7 @@ Libra Colour 的硬體差異、改造重點與已知限制請見：[`docs/kobo-l
 - **電源鍵**：短按進入休眠（深度待機），再按一次喚醒。
 - **下拉面板**：從螢幕頂部邊緣向下拉出，預設包含 Wi-Fi、Transfer（传输）、清除殘影、清除背景 App 與設定。
 - **介面語言**：在 **Display & refresh → Language / 语言**（或 **Me → Settings** 最上面一列）切換英文與中文。
+- **藍牙翻頁器 / 三星手錶**：先在 Kobo 設定裡開啟藍牙，再進入 Android，**Me → Settings → Network & storage → Bluetooth page turner → Scan**，點選裝置即可（手錶上先開啟 PPT Controller 並點「連線」；找不到手錶就點 **Make Kobo visible**，再從手錶上連線）。手錶的投影片箭頭和錶圈用來翻頁，Esc / F5 會被忽略，不會把書關掉。長按裝置可選 **Use as** 翻頁器 / 鍵盤。下一頁 / 上一頁預設送出音量鍵，微信讀書需開啟「音量鍵翻頁」。
 - **閱讀字型**：**Display & refresh → System font** 可選霞鶩文楷與思源宋體 Medium（Noto Serif SC），後者適合電子紙閱讀。
 
 ---

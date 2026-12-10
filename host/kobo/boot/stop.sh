@@ -116,11 +116,21 @@ rm -f "$W/cmdline"
 if [ -n "$RS" ]; then
     rm -f "$W/restarting"
 else
-    framework_start
+    FW_DEFER_REBOOT=1 framework_start
 fi
 
 rm -rf "$W/kfb"
 sys_holders_kill
 storage_umount
 [ -z "$RS" ] && userstore_check stop || true
+# Bluetooth was on: framework_start skipped the Nickel restart (it would crash-reboot the Kobo), so reboot cleanly now
+if [ -f "$W/bt.reboot" ]; then
+    rm -f "$W/bt.reboot"
+    t "stop: rebooting (Kobo Bluetooth service was running)"
+    type splash >/dev/null 2>&1 && splash "$(L "Restarting the Kobo (Bluetooth was on)…" "正在重启 Kobo（蓝牙开着）…")" 34
+    echo stopped
+    sync
+    reboot
+    exit 0
+fi
 echo stopped

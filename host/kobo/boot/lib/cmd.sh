@@ -309,6 +309,7 @@ cmd_listen() {
             epd_send_scroll
             echo "$apkg" > "$W/appprof.pkg" ;;
         status)  status_write ;;
+        bt)      type bt_cmd >/dev/null 2>&1 && bt_cmd "$a" ;;   # bt map/swap/bridge, scan/list/bond/connect/disconnect/unbond/enable/disable (bt.sh checks the arguments)
         apply)   settings_apply ;;
         rotate)
             case "$a" in 0|90|180|270)

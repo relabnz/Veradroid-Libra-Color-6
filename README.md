@@ -27,6 +27,7 @@ This repository, [relabnz/Veradroid-Libra-Color-6](https://github.com/relabnz/Ve
 - **English-default bilingual UI** — the launcher, settings and Kobo-side messages (splash, progress, NickelMenu/KOReader output) are in English by default, with Chinese as the second language. Switch in **Settings → Display & refresh → Language / 语言** (also at the top of **Me → Settings**); VeraHome restarts to apply it.
 - **Shakespeare's sonnets** — in English mode the boot screen and the home "Daily poem" card show Shakespeare's sonnets (Chinese mode keeps the classical Chinese poems).
 - **Kobo books in Android** — your Kobo `books/` folder appears in Android as `KoboLibrary` ("Kobo library" in the launcher) and the Kobo's built-in fonts as `KoboFonts`.
+- **Bluetooth page turners, keyboards and the Samsung watch** — the Kobo's own BlueZ stack is used: pair in Kobo's settings or in **Me → Settings → Network & storage → Bluetooth page turner**, and `bin/vdbtkeys` forwards the keys into Android. A **Samsung Galaxy Watch running PPT Controller** works as a page turner. Leaving Android while Bluetooth is on restarts the Kobo, because restarting Nickel then crashes MTK Kobos. Details: [docs/kobo-bluetooth.md](docs/kobo-bluetooth.md).
 - **Safe self-updating upgrades** — the offline updater runs from a private copy, and upgrade packages ship it as `localupdate.sh.new`, so an older installed updater never overwrites itself mid-run.
 
 ## Credits
@@ -136,6 +137,7 @@ Download from this repository's **[Releases](https://github.com/relabnz/Veradroi
 - **Power button**: short press to sleep (deep standby), press again to wake.
 - **Pull-down panel**: pull down from the top edge of the screen; by default it has Wi-Fi, Transfer, Clear ghosting, Clear background apps and Settings.
 - **Language**: **Display & refresh → Language / 语言** (or the top row of **Me → Settings**) switches between English and 中文.
+- **Bluetooth page turner / Samsung watch**: turn Bluetooth on in Kobo's settings, start Android, then **Me → Settings → Network & storage → Bluetooth page turner → Scan** and tap the device (on the watch, open PPT Controller and tap Connect first; if the watch doesn't show up, tap **Make Kobo visible** and connect from the watch). The watch's slideshow arrows and bezel turn pages; Esc / F5 are ignored so they can't close the book. Long-press a device for **Use as** page turner / keyboard. Next / previous are sent as volume keys by default; WeRead needs "turn pages with volume keys" on.
 - **Reading font**: **Display & refresh → System font** offers LXGW WenKai and Noto Serif SC Medium (思源宋体), a book serif chosen for e-ink.
 
 ---

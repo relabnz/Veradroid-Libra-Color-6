@@ -200,6 +200,12 @@ stage_common() {
         p=$(find_bin "$b")
         cp "$p" "$vd/bin/$b"
     done
+    # Optional: Bluetooth page-turner / keyboard bridge (bluetooth/vdbtkeys.c, built by tools/kobo/build-vdbtkeys.sh)
+    if p=$(find_bin vdbtkeys); then
+        cp "$p" "$vd/bin/vdbtkeys"; chmod 755 "$vd/bin/vdbtkeys"
+    else
+        echo "build-release: vdbtkeys not found (run tools/kobo/build-vdbtkeys.sh); Bluetooth page turners will not work" >&2
+    fi
     if [ -n "$NETD_PATCHED" ] && [ "$KOBO_MODEL" = libracolour ]; then
         cp "$NETD_PATCHED" "$vd/bin/netd-patched"
     fi
